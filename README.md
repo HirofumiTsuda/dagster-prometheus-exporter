@@ -157,9 +157,9 @@ flowchart LR
     Grafana -- query --> Prometheus
 ```
 
-A single Go binary with no external state store: it polls Dagster's GraphQL API on an interval, keeps the result in memory, and serves it from `/metrics`. Scraping (writing that state) and serving `/metrics` (reading it) are decoupled, so a slow or failing Dagster GraphQL call never blocks or breaks a `/metrics` request — it just serves the last known state. Seven collectors (definitions roster, active runs, completed runs, code-location load status, daemon health, asset status, op pool concurrency) run concurrently on every scrape. Because that state is in-memory and per-process, run only one replica - see [`replicaCount`](charts/dagster-prometheus-exporter/README.md#values) in the chart.
+A single Go binary with no external state store: it polls Dagster's GraphQL API on an interval, keeps the result in memory, and serves it from `/metrics`. Scraping (writing that state) and serving `/metrics` (reading it) are decoupled, so a slow or failing Dagster GraphQL call never blocks or breaks a `/metrics` request — it just serves the last known state. Ten collectors (definitions roster, active runs, completed runs, code-location load status, daemon health, asset status, asset checks, asset metadata, backfills, op pool concurrency) run concurrently on every scrape. Because that state is in-memory and per-process, run only one replica - see [`replicaCount`](charts/dagster-prometheus-exporter/README.md#values) in the chart.
 
-For the package layout, why there are six separate collectors, and how completed-run fetching stays incremental instead of re-scanning everything every cycle, see [docs/architecture.md](docs/architecture.md).
+For the package layout, why there are ten separate collectors, and how completed-run fetching stays incremental instead of re-scanning everything every cycle, see [docs/architecture.md](docs/architecture.md).
 
 ## Metrics
 
@@ -214,147 +214,15 @@ These report on the exporter itself rather than on Dagster's run state. The firs
 | `dagster_exporter_scrape_errors_total` | Counter | Total failed scrapes for that collector, since the exporter started. |
 | `dagster_exporter_build_info` | Gauge | Always `1`; exporter version/commit as labels (`node_exporter`-style build-info idiom). |
 
-### Example output
+### Example output and PromQL examples
 
-```
-dagster_active_runs{job_name="heavy_job",location="dev-dagster-workspace",status="queued"} 0
-dagster_active_runs{job_name="heavy_job",location="dev-dagster-workspace",status="started"} 1
-dagster_active_runs{job_name="heavy_job",location="dev-dagster-workspace",status="starting"} 0
-
-dagster_active_run_duration_seconds{job_name="heavy_job",location="dev-dagster-workspace",status="queued"} 0
-dagster_active_run_duration_seconds{job_name="heavy_job",location="dev-dagster-workspace",status="started"} 5.761711018
-dagster_active_run_duration_seconds{job_name="heavy_job",location="dev-dagster-workspace",status="starting"} 0
-
-dagster_completed_runs_total{job_name="heavy_job",location="dev-dagster-workspace",status="canceled"} 0
-dagster_completed_runs_total{job_name="heavy_job",location="dev-dagster-workspace",status="failure"} 0
-dagster_completed_runs_total{job_name="heavy_job",location="dev-dagster-workspace",status="success"} 12
-dagster_completed_runs_total{job_name="failing_job",location="dev-dagster-workspace",status="failure"} 3
-
-dagster_last_run_info{job_name="heavy_job",location="dev-dagster-workspace",status="success"} 1
-dagster_last_run_info{job_name="failing_job",location="dev-dagster-workspace",status="failure"} 1
-
-dagster_last_run_duration_seconds{job_name="heavy_job",location="dev-dagster-workspace",status="success"} 32.34893083572388
-
-dagster_last_run_end_timestamp_seconds{job_name="heavy_job",location="dev-dagster-workspace",status="success"} 1.793453592761589e+09
-dagster_last_run_end_timestamp_seconds{job_name="failing_job",location="dev-dagster-workspace",status="failure"} 1.793453562533287e+09
-
-dagster_last_success_timestamp_seconds{job_name="heavy_job",location="dev-dagster-workspace"} 1.793453592761589e+09
-
-dagster_job_tags{job_name="heavy_job",location="dev-dagster-workspace",tag_dagster_concurrency_key="heavy_limit"} 1
-
-dagster_run_queue_concurrency_key_backlog{concurrency_key="heavy_limit"} 3
-
-dagster_op_pool_concurrency_active_slots{pool="heavy_pool"} 1
-dagster_op_pool_concurrency_assigned_steps{pool="heavy_pool"} 1
-dagster_op_pool_concurrency_pending_steps{pool="heavy_pool"} 1
-dagster_op_pool_concurrency_limit{pool="heavy_pool",using_default_limit="true"} 1
-
-dagster_schedule_status{schedule_name="daily_refresh",location="dev-dagster-workspace",status="running"} 1
-
-dagster_schedule_last_tick_status{schedule_name="daily_refresh",location="dev-dagster-workspace",status="success"} 1
-
-dagster_sensor_status{sensor_name="new_file_sensor",location="dev-dagster-workspace",status="running"} 1
-
-dagster_sensor_last_tick_status{sensor_name="new_file_sensor",location="dev-dagster-workspace",status="skipped"} 1
-
-dagster_asset_stale_status{asset_key="good_asset",status="fresh"} 1
-dagster_asset_stale_status{asset_key="bad_asset",status="missing"} 1
-
-dagster_asset_last_materialization_status{asset_key="good_asset",status="success"} 1
-dagster_asset_last_materialization_status{asset_key="bad_asset",status="failure"} 1
-
-dagster_asset_last_materialization_timestamp_seconds{asset_key="good_asset"} 1.788674981623458e+09
-dagster_asset_last_materialization_timestamp_seconds{asset_key="bad_asset"} 1.788674993059941e+09
-```
-
-### PromQL examples
-
-```promql
-# Total active runs across all jobs
-sum(dagster_active_runs)
-
-# Failed runs in the last hour, by job
-sum by (job_name) (increase(dagster_completed_runs_total{status="failure"}[1h]))
-
-# Success rate over the last 5 minutes
-sum(rate(dagster_completed_runs_total{status="success"}[5m]))
-/
-sum(rate(dagster_completed_runs_total[5m]))
-
-# Jobs whose last run failed
-dagster_last_run_info{status="failure"}
-
-# Alert: some job has a run that's been stuck in QUEUED for over 10 minutes.
-# dagster_active_runs alone can't tell "5 runs queued, all fine, just churning
-# through fast" apart from "5 runs queued, one of them stuck for 2 hours" —
-# both look like active_runs{status="queued"} == 5. This catches the latter.
-dagster_active_run_duration_seconds{status="queued"} > 600
-
-# Slowest jobs by their most recent run duration
-topk(5, dagster_last_run_duration_seconds)
-
-# Alert: a job's last run failed within the last 24 hours. Unlike
-# dagster_last_run_info{status="failure"} alone, this stops firing for a job
-# that failed and was never run again.
-dagster_last_run_info{status="failure"} == 1
-and on (job_name, location)
-time() - dagster_last_run_end_timestamp_seconds < 24 * 3600
-
-# Alert: a job hasn't succeeded in 26 hours (failed runs, runs that never
-# start or hang, a retry that never launched). A job that has never succeeded
-# has no series, so this leaves it to the failure alert above.
-time() - dagster_last_success_timestamp_seconds > 26 * 3600
-
-# The same, only for jobs that a schedule or sensor still launches: a job
-# whose schedule was switched off drops out instead of firing forever
-(time() - dagster_last_success_timestamp_seconds > 26 * 3600)
-and on (job_name, location) dagster_job_automation_running == 1
-
-# Which concurrency keys currently have a run-queue backlog
-dagster_run_queue_concurrency_key_backlog > 0
-
-# Op pool utilization -- how full each pool's claimed slots are
-dagster_op_pool_concurrency_active_slots
-/
-dagster_op_pool_concurrency_limit
-
-# Pools with steps genuinely waiting on a slot right now
-dagster_op_pool_concurrency_pending_steps > 0
-
-# Schedules that are turned on but whose last tick wasn't a success
-# (covers both a hard failure and a skip)
-dagster_schedule_status{status="running"} == 1
-and on (schedule_name, location)
-dagster_schedule_last_tick_status{status!="success"} == 1
-
-# Sensors that are turned on but whose last tick was a hard failure
-# (unlike schedules, "skipped" is a normal, common outcome for a sensor —
-# it just means nothing matched that evaluation — so this only flags failure)
-dagster_sensor_status{status="running"} == 1
-and on (sensor_name, location)
-dagster_sensor_last_tick_status{status="failure"} == 1
-
-# Assets whose most recent materializing run failed
-# (dagster_asset_stale_status alone can't show this: it's derived from
-# assetMaterializations, which only records successful events, so a failing
-# asset looks the same as one that has simply never run)
-dagster_asset_last_materialization_status{status="failure"}
-
-# Alert: a job the data team owns has been running for over 4 hours
-# (with JOB_TAG_LABELS=owner). The per-job metrics carry no tags of their own;
-# the join brings in the job's owner tag, and group_left keeps it on the
-# result so Alertmanager can route on it.
-dagster_active_run_duration_seconds{status="started"}
-* on (job_name, location) group_left (tag_owner)
-dagster_job_tags{tag_owner="data-team"}
-> 4 * 3600
-```
+What `/metrics` looks like, plus ready-to-use queries and alerts (stuck runs, stale jobs, failing schedules and sensors, pool pressure, a job by owner): [docs/examples.md](docs/examples.md).
 
 ## Endpoints
 
 | Endpoint | Purpose | Example response |
 | --- | --- | --- |
-| `GET /metrics` | Prometheus exposition of all metrics above. | See [Example output](#example-output). |
+| `GET /metrics` | Prometheus exposition of all metrics above. | See [Example output](docs/examples.md#example-output). |
 | `GET /healthz` | Liveness **and** readiness probe (the chart's [`deployment.yaml`](charts/dagster-prometheus-exporter/templates/deployment.yaml) points both at `/healthz`). Always returns `200` as long as the process is up — it does not check Dagster connectivity. Scraping and serving are decoupled by design, so `/metrics` keeps serving the last known state through a Dagster outage; gating readiness on Dagster connectivity (via `/readyz`, below) would instead pull the pod out of the Service the moment Dagster has an incident, silencing `dagster_exporter_last_scrape_success` and `dagster_daemon_healthy` at exactly the moment they matter. | `200` `{"status":"healthy"}` |
 | `GET /readyz` | Connectivity/diagnostic check, not an ongoing k8s readiness probe (see above) — calls Dagster's GraphQL API and returns `200` only if it responds, `503` otherwise. Useful as a one-shot check after a deploy (`curl .../readyz`; the response also includes the connected Dagster instance's version) and in CI/e2e, where `helm-e2e.yml` uses it to assert the exporter can actually reach a real Dagster instance. | `200` `{"status":"OK","version":"1.13.15"}`, or `503` `{"status":"NOT_READY","error":"..."}` |
 
@@ -465,141 +333,7 @@ All configuration is via environment variables (see `internal/config/config.go`)
 
 ## Local development
 
-See [Quick Start](#quick-start) to bring up the full stack via `docker compose up --build`.
-
-If you're running the exporter directly on the host (not via `docker compose`) against the Dockerized Dagster/Prometheus stack, use `dev/prometheus/prometheus.host.yml` instead, which scrapes the host via its Docker bridge IP.
-
-### Importing the dashboard manually
-
-If you already have your own Grafana/Prometheus and just want the dashboard, the quickest way is to import it from grafana.com: it's published as [Dagster Run Monitoring (ID 25815)](https://grafana.com/grafana/dashboards/25815-dagster-run-monitoring/). In Grafana, go to **Dashboards → New → Import**, enter `25815`, and pick the Prometheus data source that scrapes this exporter. The dashboard on grafana.com is published from `main` by CI, so it matches `dev/grafana/dashboards/dagster-dashboard.json` shortly after a change is merged.
-
-Or import the JSON from this repository:
-
-1. In Grafana, go to **Dashboards → New → Import**.
-2. Upload (or paste the contents of) [`dev/grafana/dashboards/dagster-dashboard.json`](dev/grafana/dashboards/dagster-dashboard.json) -- works as-is if you have a single, default Prometheus data source configured (same assumption this repo's own `docker compose` stack makes).
-3. Point it at a Prometheus data source that's scraping this exporter.
-
-[`docs/dagster-dashboard.grafana-com.json`](docs/dagster-dashboard.grafana-com.json) is the same dashboard, packaged for grafana.com/ArtifactHub-style sharing instead -- it declares a `${DS_PROMETHEUS}` input (via `__inputs`/`__requires`) so Grafana's import wizard prompts you to pick a data source rather than assuming a default one. It is generated from the dashboard in `dev/grafana/dashboards/` by `dev/grafana/build-grafana-com-dashboard.sh`, and CI fails when the committed copy is stale, so a panel is changed in one place. It is a separate file rather than the one above edited in place: `dev/grafana/dashboards/dagster-dashboard.json` is loaded by this repo's own `docker compose` stack via file-based provisioning, which never resolves `${...}` template inputs at all (that substitution only happens through Grafana's own Import wizard/API) -- templating it in place would silently break every panel in local dev.
-
-### Testing a broken code location
-
-To see `dagster_code_location_load_error` actually report `1` (rather than trusting it blind), the repo ships a second, deliberately broken code location (`dev/broken_location/`) plus `dev/workspace.yaml`, which loads it alongside the normal one. It's opt-in: `docker compose up dagster` doesn't pass `-w`, so it keeps using pyproject.toml's `[tool.dagster]` section (the single healthy location) unless you explicitly load `dev/workspace.yaml`.
-
-```sh
-# Stop the compose-managed dagster container first if it's running, then:
-docker compose run --rm --service-ports --name dagster-prometheus-exporter-dagster-1 dagster \
-  uv run --group dbt dagster dev -w /app/dev/workspace.yaml -h 0.0.0.0 -p 3000
-```
-
-Then point the exporter at it (either `DAGSTER_GRAPHQL_ENDPOINT=http://localhost:3000/graphql` on the host, or `http://dagster-prometheus-exporter-dagster-1:3000/graphql` from another container on the same compose network) and check `/metrics` for:
-
-```
-dagster_code_location_load_error{location="broken_location"} 1
-dagster_code_location_load_error{location="dev-dagster-location"} 0
-```
-
-### Testing schedule/sensor tick status
-
-Unlike the broken-code-location fixture above, these aren't opt-in. `dev/dagster_workspace/job.py` defines three instigators against a near-instant job, all with `default_status=RUNNING`, so the standard dev stack (`docker compose up`) starts ticking them automatically — no extra setup needed to see `dagster_schedule_status`/`dagster_schedule_last_tick_status`/`dagster_sensor_status`/`dagster_sensor_last_tick_status` report real data within a couple of minutes of startup.
-
-Each produces a different tick status, so all three show up at once and an alert written against the `status` label can be tried out locally:
-
-| Fixture | Tick status | Why |
-| --- | --- | --- |
-| `quick_job_schedule` | `success` | cron `* * * * *`, launches `quick_job` every minute |
-| `quick_job_sensor` | `skipped` | `minimum_interval_seconds=30`, always returns a `SkipReason` |
-| `failing_sensor` | `failure` | `minimum_interval_seconds=30`, always raises |
-
-`failing_sensor` logs an error on every evaluation by design — intentional, like `failing_job` and the broken code location, not a sign the dev stack is misconfigured.
-
-### Testing op pool concurrency
-
-Like the broken-code-location fixture, this needs a manual trigger. `dev/dagster_workspace/job.py` defines two jobs behind a `heavy_pool` op/step concurrency pool (`dagster.yaml` sets `concurrency.pools.default_limit: 1`, so the pool has exactly one slot):
-
-| Fixture | What it exercises |
-| --- | --- |
-| `heavy_pool_job` | One op behind `heavy_pool`. Launch it twice back to back (Dagit → Launchpad, or the GraphQL API) and the second run queues behind the first — but **only as a whole run**; see the note below. |
-| `heavy_pool_fanout_job` | Two independent ops behind `heavy_pool`, run with `multiprocess_executor(max_concurrent=2)` so both are actually submitted for execution at once. Launch it once. |
-
-**`dagster_op_pool_concurrency_pending_steps` needs `heavy_pool_fanout_job`, not two launches of `heavy_pool_job`.** Verified live against 1.13.15: a run blocked at the run-queue admission level (two separate `heavy_pool_job` runs contending for the pool) never submits a step for execution at all, so it never shows up as pending — it just stays `QUEUED` as a whole run, same as the tag-based backlog above. Only a step that has actually been submitted and is waiting on a slot counts as pending, which needs two ops *within the same already-started run* contending for one slot — exactly what `heavy_pool_fanout_job` sets up. Launching it once produces all three states simultaneously:
-
-```
-dagster_op_pool_concurrency_active_slots{pool="heavy_pool"} 1
-dagster_op_pool_concurrency_assigned_steps{pool="heavy_pool"} 1
-dagster_op_pool_concurrency_pending_steps{pool="heavy_pool"} 1
-```
-
-Also verified live: `concurrency.pools.granularity` has to be `"op"`, not `"run"`, for any of this to be observable at all. Under `"run"` granularity, a pool's limit is still enforced at the run-queue admission level, but the exporter's four metrics — which read `instance.concurrencyLimits`, backed by Dagster's per-step slot-claiming tables — stay at `0` regardless, because run-granularity enforcement never actually claims a per-step slot. `dagster_op_pool_concurrency_limit` is the exception: it always reflects the pool's configured limit either way.
-
-### Testing asset staleness
-
-`good_asset`/`bad_asset` are independent assets with no dependency between them — enough to exercise `dagster_asset_last_materialization_status`, but not the `stale` value of `dagster_asset_stale_status`, which only fires when an asset's *data version* has diverged from its upstream's. `dev/jaffle_shop/` (added in [#98](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/issues/98)) adds a real dependency chain via [dagster-dbt](https://docs.dagster.io/integrations/libraries/dbt) — `raw_customers` (seed) → `stg_customers` (staging model) → `customers` (mart) — for exactly this. See [`dev/jaffle_shop/README.md`](dev/jaffle_shop/README.md) for what it is and its attribution.
-
-**Re-running the same code does not produce `stale`.** Dagster's staleness for dbt assets is based on a `code_version` — a checksum of the dbt node's compiled SQL/seed file, not a materialization timestamp — so re-running an upstream model whose code hasn't changed leaves its data version unchanged, and nothing downstream becomes stale. To actually see `stale`:
-
-1. Materialize the whole chain: select `raw_customers*` (Dagster's asset-selection DSL — the unbounded-downstream operator is a trailing `*`, not `+`, which only reaches one hop) and materialize. All three report `fresh`.
-2. Edit `dev/jaffle_shop/models/staging/stg_customers.sql` (anything that changes its text — even a comment).
-3. **Reload the code location before re-materializing.** Verified against a real instance: a running `dagster dev` process does not pick up a `.sql`-only change on its own. Skipping this step doesn't just leave the change invisible — it actively produces a wrong reading, because re-materializing then runs against the new file (an out-of-process `dbt build` re-parses from disk) while the long-running webserver still compares against the *old* code version it loaded at startup. The result: `stg_customers` incorrectly reports `stale` too, alongside `customers` — the desync makes it look like the just-materialized asset is the stale one. Reload first (Dagit → Deployment → the code location → **Reload**, or `mutation { reloadRepositoryLocation(repositoryLocationName: "dev-dagster-workspace") { __typename } }`) and this goes away.
-4. Re-materialize only `stg_customers`.
-5. Check `/metrics`: `customers` now reports `dagster_asset_stale_status{asset_key="customers",status="stale"} 1`, while `stg_customers`/`raw_customers` correctly stay `fresh`.
-
-### Testing the Helm chart against a real Dagster (kind)
-
-`.github/workflows/helm-e2e.yml` (status: see the badge at the top of this README) installs the chart into a [kind](https://kind.sigs.k8s.io/) cluster against a real Dagster instance and asserts `/readyz`/`/metrics` report real data — `helm lint`/`helm template` (in `helm-lint.yml`) only catch template syntax errors, not "does this chart actually work," and since the exporter image is always built fresh from the current checkout, this also exercises the Go server itself, not just the chart. The Dagster instance is a plain Deployment+Service (`dev/kubernetes/dagster-deployment.yaml`, running the same `docker/dagster-dev.Dockerfile` image as the `docker compose` dev stack) — a CI-only test fixture, not part of the chart itself. Both it and the exporter image are always built from the local checkout, never pulled from a registry, so the test validates the current state of `main`, not whatever was last published.
-
-Runs daily on a schedule, on demand (`workflow_dispatch`), and on PRs that touch the chart, either Docker image, or the Dagster fixture it runs against (`charts/**`, `docker/**`, `dev/**`, `pyproject.toml`, `uv.lock`). Those are the changes `helm lint` can't vouch for, such as whether the pod actually starts under the chart's securityContext, and a contributor sees the result on their own PR. Go-only PRs skip it; the daily run still covers them, since the image is built from the current checkout. A run takes 2-3 minutes. Being a real end-to-end test against real infrastructure, it's still deliberately not a required status check, so a transient failure never blocks a merge.
-
-To reproduce locally:
-
-```sh
-kind create cluster --name dagster-exporter-e2e
-
-docker build -f docker/exporter.Dockerfile -t dagster-prometheus-exporter-e2e:exporter .
-docker build -f docker/dagster-dev.Dockerfile -t dagster-prometheus-exporter-e2e:dagster .
-kind load docker-image dagster-prometheus-exporter-e2e:exporter dagster-prometheus-exporter-e2e:dagster \
-  --name dagster-exporter-e2e
-
-kubectl apply -f dev/kubernetes/dagster-deployment.yaml
-kubectl rollout status deployment/dagster --timeout=120s
-
-helm install exporter-e2e charts/dagster-prometheus-exporter \
-  -f dev/kubernetes/exporter-e2e-values.yaml --wait --timeout=120s
-
-kubectl port-forward svc/exporter-e2e-dagster-prometheus-exporter 9101:9101 &
-curl http://localhost:9101/readyz
-curl http://localhost:9101/metrics
-
-kind delete cluster --name dagster-exporter-e2e
-```
-
-### Verifying the published chart actually installs
-
-`.github/workflows/helm-published-smoke.yml` (status: see the badge at the top of this README) is a narrower, complementary check: it `helm install`s the *latest published* chart straight from GHCR with no `image.tag`/`image.repository` overrides — the same command a first-time user following this README's [Usage](#usage) section would run — and asserts the pod reaches `Ready`. Unlike `helm-e2e.yml` above, it never builds anything from the local checkout, so it's the only check that would have caught the chart's `appVersion`/published-tag mismatch that shipped in `chart-v0.1.0`–`0.1.2` (see [chart-v0.1.3](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/releases/tag/chart-v0.1.3)): the chart rendered without error and `helm install` reported success either way, since Helm doesn't validate that a container image reference actually resolves — only the pod itself failed to pull it. No real Dagster instance is involved, since `readinessProbe` is `/healthz` (doesn't depend on Dagster connectivity) — this only proves the published defaults produce a container that starts, not full functional correctness.
-
-Scheduled + on-demand rather than per-PR: a PR's chart/image changes aren't published yet, so there'd be nothing new for this check to test until after merge and release anyway.
-
-### Running tests
-
-```sh
-go build ./...
-go vet ./...
-golangci-lint run ./...
-go test ./...
-```
-
-The `dev/` Python code (used by the local dev stack, not shipped in the exporter itself) is linted separately with [Ruff](https://docs.astral.sh/ruff/):
-
-```sh
-uvx ruff check .
-```
-
-The Grafana dashboard JSON (`dev/grafana/dashboards/*.json`) is kept `jq`-formatted so diffs stay readable; after editing it, reformat with:
-
-```sh
-jq . dev/grafana/dashboards/dagster-dashboard.json > /tmp/dashboard.json && mv /tmp/dashboard.json dev/grafana/dashboards/dagster-dashboard.json
-```
-
-CI (`.github/workflows/ci.yml`) runs all of the above — Go steps only when `.go`/`go.mod`/`go.sum` change, the Ruff step only when `.py`/`pyproject.toml` change, the dashboard check only when `dev/grafana/dashboards/**.json` changes — on every push and pull request.
+`docker compose up --build` brings up the full stack (see [Quick Start](#quick-start)). Testing against a real Dagster, the Helm chart on kind, and the checks CI runs: [docs/development.md](docs/development.md). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roadmap
 
