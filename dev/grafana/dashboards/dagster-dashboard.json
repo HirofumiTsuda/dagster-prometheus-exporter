@@ -1150,5 +1150,24 @@
   ],
   "templating": {
     "list": []
-  }
+  },
+  "description": "Metrics from dagster-prometheus-exporter. The panels stay empty until the exporter is running and Prometheus scrapes it.",
+  "links": [
+    {
+      "title": "Set up the exporter",
+      "type": "link",
+      "icon": "doc",
+      "url": "https://github.com/HirofumiTsuda/dagster-prometheus-exporter#quick-start",
+      "targetBlank": true,
+      "tooltip": "Install and scrape dagster-prometheus-exporter"
+    },
+    {
+      "title": "GitHub (star if useful)",
+      "type": "link",
+      "icon": "external link",
+      "url": "https://github.com/HirofumiTsuda/dagster-prometheus-exporter",
+      "targetBlank": true,
+      "tooltip": "Source, issues and releases"
+    }
+  ]
 }
