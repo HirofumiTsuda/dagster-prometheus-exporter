@@ -78,7 +78,9 @@ func CollectDefinitionsRoster(ctx context.Context, c *DagsterCollector) error {
 	c.jobAutomation = jobAutomation
 
 	pruneCompletedRunsCounter(c, retained)
-	seedCompletedRunsCounter(c, knownJobs)
+	if !c.completedRunsDisabled {
+		seedCompletedRunsCounter(c, knownJobs)
+	}
 	pruneLastRunStatus(c, retained)
 
 	return nil

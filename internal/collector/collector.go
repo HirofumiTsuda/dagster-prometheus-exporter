@@ -59,11 +59,13 @@ type DagsterCollector struct {
 	processedRuns         *ttlcache.Cache[string, struct{}]
 	// assetStaleStatusDisabled is set by DisableAssetStaleStatus.
 	assetStaleStatusDisabled bool
-	lookbackWindow           time.Duration
-	knownJobs                map[JobKey]struct{}
-	jobAbsenceStreak         map[JobKey]int
-	lastRunStatus            map[JobKey]lastRunEntry
-	lastSuccessTime          map[JobKey]float64
+	// completedRunsDisabled is set by DisableCompletedRuns.
+	completedRunsDisabled bool
+	lookbackWindow        time.Duration
+	knownJobs             map[JobKey]struct{}
+	jobAbsenceStreak      map[JobKey]int
+	lastRunStatus         map[JobKey]lastRunEntry
+	lastSuccessTime       map[JobKey]float64
 	// jobRepositories is each roster job's repository name, for seedLastRuns;
 	// seededJobs holds the jobs it has already read.
 	jobRepositories map[JobKey]string
@@ -360,6 +362,14 @@ func NewDagsterCollector(ctx context.Context, dagsterGraphQLEndpoint string, dag
 // deployment with thousands of assets (issue #140).
 func (c *DagsterCollector) DisableAssetStaleStatus() {
 	c.assetStaleStatusDisabled = true
+}
+
+// DisableCompletedRuns tells the definitions roster that the completed_runs
+// collector is turned off, so it stops seeding dagster_completed_runs_total at
+// 0 for every job. Without this the counter would read 0 for every job and
+// status, which looks like "no failed runs" rather than "not collected".
+func (c *DagsterCollector) DisableCompletedRuns() {
+	c.completedRunsDisabled = true
 }
 
 // EnableGraphQLTimingLog makes every GraphQL call log its operation name,

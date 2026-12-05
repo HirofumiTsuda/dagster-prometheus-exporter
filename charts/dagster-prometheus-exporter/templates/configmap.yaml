@@ -15,6 +15,20 @@ data:
   {{- end }}
   ASSET_METADATA_VALUES: {{ .Values.assetMetadataValues | toJson | quote }}
   {{- end }}
+  {{- range $name := .Values.disabledCollectors }}
+  {{- $key := printf "%s_ENABLED" (upper $name) }}
+  {{- if eq $name "definitions_roster" }}
+  {{- fail "disabledCollectors cannot contain definitions_roster: the other collectors depend on it" }}
+  {{- end }}
+  {{- /* Every name in config.CollectorNames and DagsterPlusCollectorNames except definitions_roster. */}}
+  {{- if not (has $name (list "active_runs" "completed_runs" "code_location_status" "daemon_health" "asset_status" "asset_checks" "asset_metadata" "backfills" "op_pool_concurrency" "agents")) }}
+  {{- fail (printf "disabledCollectors: unknown collector %q (see the collector label of dagster_exporter_last_scrape_success)" $name) }}
+  {{- end }}
+  {{- if hasKey $.Values.env $key }}
+  {{- fail (printf "turn %s off via disabledCollectors or env.%s, not both (disabledCollectors renders the variable itself)" $name $key) }}
+  {{- end }}
+  {{ $key }}: "false"
+  {{- end }}
   {{- with include "dagster-prometheus-exporter.graphqlCAFile" . }}
   {{- if hasKey $.Values.env "DAGSTER_GRAPHQL_CA_FILE" }}
   {{- fail "set the CA via dagsterGraphqlCA or env.DAGSTER_GRAPHQL_CA_FILE, not both (dagsterGraphqlCA mounts the file and sets the variable itself)" }}

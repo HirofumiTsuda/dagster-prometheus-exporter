@@ -17,8 +17,9 @@ import (
 // CollectorNames lists every collector the exporter runs, in the names used
 // for the collector label on the self-health metrics. Each one can override
 // the global scraping interval and timeout through
-// <NAME>_SCRAPING_INTERVAL_SECONDS / <NAME>_SCRAPING_TIMEOUT_SECONDS, where
-// NAME is the collector name upper-cased (ASSET_STATUS, ...).
+// <NAME>_SCRAPING_INTERVAL_SECONDS / <NAME>_SCRAPING_TIMEOUT_SECONDS, and be
+// turned off with <NAME>_ENABLED=false, where NAME is the collector name
+// upper-cased (ASSET_STATUS, ...).
 var CollectorNames = []string{
 	"definitions_roster",
 	"active_runs",
@@ -50,6 +51,14 @@ func ActiveCollectorNames(isDagsterPlus bool) []string {
 	return names
 }
 
+// requiredCollector is the one collector <NAME>_ENABLED cannot turn off,
+// because the others read what it fetches: active_runs reports idle jobs as 0
+// from its job list, completed_runs keeps a job's series for as long as the
+// roster has it, the last-run metrics are seeded per roster job, and the
+// schedule, sensor, job tag and job automation metrics come from it directly.
+// startScrape also fetches it before starting anything else.
+const requiredCollector = "definitions_roster"
+
 // CollectorSchedule is how often one collector scrapes and how long a single
 // scrape of it may take.
 type CollectorSchedule struct {
@@ -71,8 +80,10 @@ type Config struct {
 	RunsPageSize                 int
 	RunsUpdatedAfterSafetyMargin time.Duration
 	// Collectors holds the effective schedule of every collector in
-	// ActiveCollectorNames: its own override where set, else the global
-	// DagsterScrapingInterval / DagsterScrapingTimeout.
+	// ActiveCollectorNames that is not turned off by <NAME>_ENABLED=false:
+	// its own override where set, else the global DagsterScrapingInterval /
+	// DagsterScrapingTimeout. A collector missing from it never runs and has
+	// no self-health series.
 	Collectors map[string]CollectorSchedule
 	// Debug is set by LOG_LEVEL=debug and turns on per-call GraphQL timing
 	// logs.
@@ -194,6 +205,13 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
+	// Read every collector's switch, the Dagster+ ones included, so a typo
+	// fails the same way whichever Dagster the exporter points at.
+	disabled, err := loadDisabledCollectors(ActiveCollectorNames(true))
+	if err != nil {
+		return nil, err
+	}
+
 	// The settings below tune completed_runs, the only collector whose
 	// correctness depends on how often it runs, so they follow its interval
 	// rather than the global one.
@@ -223,6 +241,10 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	// Dropped only now, so the settings above still follow completed_runs'
+	// interval when it is turned off: they are validated the same either way.
+	removeDisabledCollectors(collectors, disabled)
 
 	// The upper bound is MaxInt32 because GraphQL's Int is 32-bit: a larger
 	// value can't be represented as the query's limit variable anyway.
@@ -416,6 +438,47 @@ func loadCollectorSchedules(names []string, interval, timeout time.Duration) (ma
 		schedules[name] = CollectorSchedule{Interval: collectorInterval, Timeout: collectorTimeout}
 	}
 	return schedules, nil
+}
+
+// loadDisabledCollectors reads <NAME>_ENABLED for every name in names and
+// returns the ones set to false, in names order. Turning off requiredCollector
+// is rejected rather than ignored, so the setting never silently does nothing.
+func loadDisabledCollectors(names []string) ([]string, error) {
+	var disabled []string
+	for _, name := range names {
+		key := strings.ToUpper(name) + "_ENABLED"
+		enabled, err := getEnvBool(key, true)
+		if err != nil {
+			return nil, err
+		}
+		if enabled {
+			continue
+		}
+		if name == requiredCollector {
+			return nil, fmt.Errorf("invalid %s value: %s cannot be turned off, because the other collectors depend on it (active_runs, completed_runs and the last-run, schedule, sensor and job metrics all read the jobs it lists)", key, name)
+		}
+		disabled = append(disabled, name)
+	}
+	return disabled, nil
+}
+
+// removeDisabledCollectors skips a Dagster+ collector that has no schedule
+// rather than logging it as turned off: the exporter is not talking to
+// Dagster+, so it was never going to run.
+func removeDisabledCollectors(schedules map[string]CollectorSchedule, disabled []string) {
+	for _, name := range disabled {
+		if _, ok := schedules[name]; !ok {
+			continue
+		}
+		delete(schedules, name)
+		prefix := strings.ToUpper(name)
+		log.Printf("collector %s is turned off (%s_ENABLED=false): it will not scrape Dagster, and its metrics and self-health series are absent", name, prefix)
+		for _, suffix := range []string{"_SCRAPING_INTERVAL_SECONDS", "_SCRAPING_TIMEOUT_SECONDS"} {
+			if os.Getenv(prefix+suffix) != "" {
+				log.Printf("warning: %s%s has no effect, because %s_ENABLED=false", prefix, suffix, prefix)
+			}
+		}
+	}
 }
 
 // getEnvBool reads env var key as a bool ("true" or "false", any case),
