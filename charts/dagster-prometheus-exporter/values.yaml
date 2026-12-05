@@ -53,6 +53,17 @@ assetMetadataValues: {}
   # orders: [row_count, accuracy]
   # dbt/customers: [dagster/row_count]
 
+# Collectors to turn off, by the name in the collector label of
+# dagster_exporter_last_scrape_success, e.g. [asset_checks]. The chart sets
+# <NAME>_ENABLED=false for each one. A turned-off collector never queries
+# Dagster, its metrics have no series, and neither do its self-health metrics,
+# so the dashboard panels and alerts that read them go quiet: see the
+# collector table in the chart README before turning one off.
+# definitions_roster cannot be turned off. Needs exporter 0.12.0 or newer;
+# older images ignore the variable.
+disabledCollectors: []
+  # - asset_checks
+
 # Dagster+ API token, read from a Secret you create yourself, e.g.
 #   kubectl create secret generic dagster-cloud-api-token --from-literal=token=<token>
 # and passed to the exporter as DAGSTER_CLOUD_API_TOKEN. Leave existingSecret

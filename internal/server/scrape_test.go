@@ -256,3 +256,75 @@ func TestScheduledCollectorsLeavesOutTheDagsterPlusOnesWithoutASchedule(t *testi
 	schedules["agents"] = config.CollectorSchedule{Interval: time.Hour, Timeout: time.Hour}
 	assert.Equal(t, config.ActiveCollectorNames(true), scheduledCollectors(schedules))
 }
+
+func TestATurnedOffCollectorNeverRunsAndHasNoSelfHealthSeries(t *testing.T) {
+	var assetCheckRequests, runsRequests atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.Contains(string(body), "GetAssetChecks"):
+			assetCheckRequests.Add(1)
+		case strings.Contains(string(body), "repositoriesOrError"):
+			_, _ = w.Write([]byte(rosterWithOneJob))
+			return
+		case strings.Contains(string(body), "runsOrError"):
+			runsRequests.Add(1)
+		}
+		_, _ = w.Write([]byte(`{"data": {"runsOrError": {"__typename": "Runs", "results": []}}}`))
+	}))
+	defer ts.Close()
+
+	cfg := &config.Config{
+		DagsterGraphQLEndpoint:       ts.URL,
+		LookbackWindow:               time.Hour,
+		CacheTTL:                     time.Hour,
+		RunsPageSize:                 500,
+		RunsUpdatedAfterSafetyMargin: 5 * time.Minute,
+		Collectors:                   map[string]config.CollectorSchedule{},
+	}
+	for _, name := range config.CollectorNames {
+		if name != "asset_checks" {
+			cfg.Collectors[name] = config.CollectorSchedule{Interval: 10 * time.Millisecond, Timeout: time.Second}
+		}
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	c := newDagsterCollector(ctx, cfg)
+
+	selfHealth := func(name string) string {
+		return `dagster_exporter_` + name + `{collector="asset_checks"}`
+	}
+	exposition := func() string {
+		reg := prometheus.NewPedanticRegistry()
+		require.NoError(t, reg.Register(c))
+		families, err := reg.Gather()
+		require.NoError(t, err)
+		var b strings.Builder
+		for _, f := range families {
+			for _, m := range f.GetMetric() {
+				for _, l := range m.GetLabel() {
+					if l.GetName() == "collector" {
+						b.WriteString(f.GetName() + `{collector="` + l.GetValue() + `"}` + "\n")
+					}
+				}
+			}
+		}
+		return b.String()
+	}
+
+	before := exposition()
+	assert.Contains(t, before, `dagster_exporter_scrape_errors_total{collector="active_runs"}`, "a running collector is seeded before its first scrape")
+	assert.NotContains(t, before, `{collector="asset_checks"}`, "a turned-off collector is not seeded")
+
+	go startScrape(ctx, c, cfg.Collectors)
+	require.Eventually(t, func() bool { return runsRequests.Load() >= 3 }, 2*time.Second, 5*time.Millisecond)
+
+	after := exposition()
+	for _, name := range []string{"last_scrape_success", "scrape_duration_seconds", "scrape_errors_total"} {
+		assert.NotContains(t, after, selfHealth(name))
+	}
+	assert.Contains(t, after, `dagster_exporter_last_scrape_success{collector="active_runs"}`)
+	assert.Zero(t, assetCheckRequests.Load(), "a turned-off collector must never query Dagster")
+}

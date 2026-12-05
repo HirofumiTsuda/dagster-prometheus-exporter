@@ -81,6 +81,35 @@ jobs:
             --set alerts.rules.daemonHeartbeatStale.enabled=false \
             --set dagsterCloudApiToken.existingSecret=dagster-cloud-api-token
 
+      - name: Render disabledCollectors as <NAME>_ENABLED=false
+        run: |
+          out="$(helm template charts/dagster-prometheus-exporter \
+            --set-json 'disabledCollectors=["asset_checks","backfills"]' \
+            --show-only templates/configmap.yaml)"
+          for want in 'ASSET_CHECKS_ENABLED: "false"' 'BACKFILLS_ENABLED: "false"'; do
+            if ! grep -qF "$want" <<<"$out"; then
+              echo "::error::disabledCollectors should render $want" >&2
+              exit 1
+            fi
+          done
+
+      - name: Reject unusable disabledCollectors
+        run: |
+          for args in \
+            'disabledCollectors=["definitions_roster"]' \
+            'disabledCollectors=["asset_check"]'; do
+            if helm template charts/dagster-prometheus-exporter --set-json "$args" >/dev/null 2>&1; then
+              echo "::error::Rendering with $args should fail" >&2
+              exit 1
+            fi
+          done
+          if helm template charts/dagster-prometheus-exporter \
+            --set-json 'disabledCollectors=["asset_checks"]' \
+            --set env.ASSET_CHECKS_ENABLED=true >/dev/null 2>&1; then
+            echo "::error::Rendering with both disabledCollectors and env.ASSET_CHECKS_ENABLED should fail" >&2
+            exit 1
+          fi
+
       - name: Reject a Dagster+ token set both via a Secret and in env
         run: |
           if helm template charts/dagster-prometheus-exporter \

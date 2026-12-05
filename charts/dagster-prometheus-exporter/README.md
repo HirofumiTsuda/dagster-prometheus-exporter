@@ -33,6 +33,7 @@ helm install my-dagster-exporter ./dagster-prometheus-exporter/charts/dagster-pr
 | `service.type` | `ClusterIP` | Kubernetes Service type. |
 | `env` | `{}` | Environment variables passed to the exporter via a ConfigMap (`envFrom`). Keys match `internal/config/config.go` exactly. Don't put `DAGSTER_CLOUD_API_TOKEN` here; use `dagsterCloudApiToken` below. |
 | `assetMetadataValues` | `{}` | A map from an asset key (path segments joined by `/`) to the numeric metadata labels to export on `dagster_asset_metadata_value`, e.g. `orders: [row_count, accuracy]`. The chart renders it as the JSON that `ASSET_METADATA_VALUES` takes; setting both fails the render. Empty exports nothing. See [`dagster_asset_metadata_value`](../../docs/metrics.md#dagster_asset_metadata_value-gauge). |
+| `disabledCollectors` | `[]` | Collectors to turn off, by their `collector` label, e.g. `[asset_checks]`. The chart sets `<COLLECTOR>_ENABLED=false` for each one. `definitions_roster`, an unknown name, or a name also set in `env` fails the render. Needs exporter 0.12.0 or newer. See [Turning collectors off](#turning-collectors-off). |
 | `dagsterCloudApiToken.existingSecret` | `""` | Name of a Secret holding a Dagster+ API token, passed to the exporter as `DAGSTER_CLOUD_API_TOKEN`. Leave empty for OSS Dagster. See [Dagster+](#dagster). |
 | `dagsterCloudApiToken.key` | `token` | Key within that Secret. |
 | `dagsterGraphqlCA.existingSecret` / `dagsterGraphqlCA.existingConfigMap` | `""` | Name of a Secret or a ConfigMap holding a PEM file of CA certificates, for a GraphQL endpoint served under a private CA. The chart mounts that one key read-only and sets `DAGSTER_GRAPHQL_CA_FILE` to it. Set one of the two, not both. See [Private CA](#private-ca). |
@@ -121,6 +122,39 @@ alerts:
       annotations:
         summary: my_job has never reported a run
 ```
+
+### Turning collectors off
+
+`disabledCollectors` turns a collector off, for one you don't need whose query costs too much on your deployment. `asset_checks` is the usual case: its one query resolves every asset's checks, and on a deployment with thousands of them it can take minutes and use up the webserver's database connection pool ([#205](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/issues/205)).
+
+```yaml
+disabledCollectors:
+  - asset_checks
+```
+
+A collector that is off never queries Dagster, and its metrics and its `dagster_exporter_*` self-health series have no series, so `exporterScrapeFailing` stays quiet for it. The panels of the [dashboard](../../docs/dagster-dashboard.grafana-com.json) and the alerts that read those metrics go quiet with it:
+
+| Collector | Metrics | Dashboard panels | Alerts |
+| --- | --- | --- | --- |
+| `definitions_roster` | `dagster_schedule_*`, `dagster_sensor_*`, `dagster_job_tags`, `dagster_job_automation_running` | Schedule Status, Schedule Last Tick Status, Schedule Tick Age, Sensor Status, Sensor Last Tick Status, Sensor Tick Age, Job Automation | Can't be turned off (see below) |
+| `active_runs` | `dagster_active_runs`, `dagster_active_run_duration_seconds`, `dagster_run_queue_concurrency_key_backlog` | Active Runs, Runs in Queue Total, Active Runs by Job and Status, Active Run Duration by Job, Run Queue Backlog by Concurrency Key | `runStuckInQueue`, `runQueueConcurrencyKeyBacklog` |
+| `completed_runs` | `dagster_completed_runs_total`, `dagster_last_run_info`, `dagster_last_run_duration_seconds`, `dagster_last_run_end_timestamp_seconds`, `dagster_last_success_timestamp_seconds` | Failed Runs (last 1h), Failed Runs (last 5m), Completed Runs Total, Completed Runs by Job and Status, Latest Run Status, Latest Run Duration by Job, Job Last Success Age | `jobLastRunFailed`, `jobNoRecentSuccess` |
+| `code_location_status` | `dagster_code_location_load_error` | Broken Code Locations, Code Location Status | `codeLocationLoadError` |
+| `daemon_health` | `dagster_daemon_healthy`, `dagster_daemon_last_heartbeat_timestamp_seconds` | Daemon Health, Daemon Heartbeat Age | `daemonHeartbeatStale` |
+| `asset_status` | `dagster_asset_stale_status`, `dagster_asset_last_materialization_status`, `dagster_asset_last_materialization_timestamp_seconds` | Asset Stale Status, Asset Last Materialization Status, Asset Materialization Age | `assetMaterializationFailed`, `assetStale`, `assetMaterializationStale` |
+| `asset_checks` | `dagster_asset_check_status` | none | none |
+| `asset_metadata` | `dagster_asset_metadata_value`, `dagster_asset_metadata_timestamp_seconds` | Asset Metadata Value, Asset Metadata Age | `assetMetadataValueZero` |
+| `backfills` | `dagster_backfills`, `dagster_backfill_oldest_active_timestamp_seconds` | none | none |
+| `op_pool_concurrency` | `dagster_op_pool_concurrency_*` | Op Pool Concurrency, Op Pool Concurrency Limit | `opPoolConcurrencyPendingSteps` |
+| `agents` (Dagster+) | `dagster_agents`, `dagster_agent_last_heartbeat_timestamp_seconds` | none | none |
+
+Some collectors read another's data:
+
+- `definitions_roster` can't be turned off. `active_runs` reports idle jobs as `0` from its job list, the `completed_runs` and last-run series are kept and pruned per roster job, and the schedule, sensor and job metrics come only from it. Listing it fails the render, and `DEFINITIONS_ROSTER_ENABLED=false` stops the exporter at startup.
+- With `code_location_status` off, the roster can't tell a job whose code location fails to load from a deleted one. Such a job's `dagster_completed_runs_total` and `dagster_last_run_info` series are dropped after three rosters instead of being held while the location is broken, so `jobLastRunFailed` goes quiet for exactly those jobs.
+- `jobLastRunFailed` and `jobNoRecentSuccess` also read `dagster_job_automation_running` from the roster, so they need both it and `completed_runs`.
+
+Exporter versions before 0.12.0 ignore `<COLLECTOR>_ENABLED`, so with an older `image.tag` the collectors keep running.
 
 ## Notes
 
