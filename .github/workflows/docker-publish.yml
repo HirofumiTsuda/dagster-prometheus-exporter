@@ -49,6 +49,36 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
 
+      # Built and scanned before anything is pushed, so a finding stops the
+      # release before a tag such as latest points at the image. v0.12.0 was
+      # scanned only after the push: the image was public, unsigned and had
+      # HIGH findings. The amd64 build is loaded into the local daemon, and the
+      # push below reuses its layers from the cache, so the image is not built
+      # twice from scratch.
+      - name: Build the image to scan it
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/exporter.Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: exporter-scan:pre-push
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            COMMIT=${{ github.sha }}
+
+      - name: Scan the image before pushing it
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: exporter-scan:pre-push
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          version: v0.76.1
+
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -60,13 +90,15 @@ jobs:
           sbom: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           build-args: |
             VERSION=${{ github.ref_name }}
             COMMIT=${{ github.sha }}
 
-      # Scanned by digest after the push, so a finding fails the job before
-      # the signing step: the image is public but not signed. Scanning before
-      # the push would mean building the image twice.
+      # Scanned again by digest after the push, which also covers arm64 (the
+      # scan above only sees amd64). A finding here fails the job before the
+      # signing step.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.IMAGE_REF }}@${{ steps.build.outputs.digest }}
