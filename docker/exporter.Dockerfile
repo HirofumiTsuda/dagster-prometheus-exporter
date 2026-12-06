@@ -23,7 +23,10 @@ RUN go build -ldflags="-w -s \
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
-RUN apk --no-cache add ca-certificates tzdata
+# upgrade first: the digest above is the latest alpine:3.24 image, which can be
+# weeks behind the package repository. v0.12.0 shipped busybox and openssl
+# with HIGH CVEs that the repository had already fixed.
+RUN apk --no-cache upgrade && apk --no-cache add ca-certificates tzdata
 
 # Numeric UID/GID so Kubernetes can enforce runAsNonRoot. A named USER
 # (appuser) is rejected by the kubelet when runAsNonRoot is set, because it
