@@ -299,7 +299,7 @@ A check that has never run for the asset's latest materialization has no series,
 
 An asset whose checks cannot be read (`assetChecksOrError` answers with an error type such as a code location that needs an upgrade) is left out and logged, so it does not hide the checks of the other assets.
 
-This is the `asset_checks` collector, separate from `asset_status` so it can be given its own `ASSET_CHECKS_SCRAPING_INTERVAL_SECONDS`. Verified against open-source Dagster 1.13.25 with one passing check, one failing, one failing with `AssetCheckSeverity.WARN`, one that raised, and one that never ran.
+This is the `asset_checks` collector, separate from `asset_status` so it can be given its own `ASSET_CHECKS_SCRAPING_INTERVAL_SECONDS`, or turned off with `ASSET_CHECKS_ENABLED=false`. Its query resolves every asset's checks in one request, which on a deployment with thousands of checks can take minutes and use up the Dagster webserver's database connection pool ([#205](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/issues/205), [#306](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/issues/306)). Verified against open-source Dagster 1.13.25 with one passing check, one failing, one failing with `AssetCheckSeverity.WARN`, one that raised, and one that never ran.
 
 ## `dagster_asset_metadata_value` (Gauge)
 
@@ -528,7 +528,7 @@ Absent for a pool Dagster reports no limit for at all — the schema makes `limi
 
 ## Exporter self-health
 
-These report on the exporter itself, rather than on Dagster's run state. The first three are about whether its own scrapes of Dagster are succeeding, and are labeled `collector`, one of `definitions_roster`, `active_runs`, `completed_runs`, `code_location_status`, `daemon_health`, `asset_status`, `asset_checks`, `asset_metadata`, `backfills`, or `op_pool_concurrency` (the ten collectors described in [docs/architecture.md](architecture.md)), plus `agents` when `DAGSTER_CLOUD_API_TOKEN` is set. Each collector scrapes on its own schedule, so with `<COLLECTOR>_SCRAPING_INTERVAL_SECONDS` overrides set, these series are refreshed at different rates: a collector's value only changes once per its own interval, and `last_scrape_success` of a slow collector can stay `0` for up to that long after Dagster recovers.
+These report on the exporter itself, rather than on Dagster's run state. The first three are about whether its own scrapes of Dagster are succeeding, and are labeled `collector`, one of `definitions_roster`, `active_runs`, `completed_runs`, `code_location_status`, `daemon_health`, `asset_status`, `asset_checks`, `asset_metadata`, `backfills`, or `op_pool_concurrency` (the ten collectors described in [docs/architecture.md](architecture.md)), plus `agents` when `DAGSTER_CLOUD_API_TOKEN` is set. A collector turned off with `<COLLECTOR>_ENABLED=false` has none of the three: no series is better than a `1` for a scrape that never ran, and `dagster_exporter_last_scrape_success == 0` stays quiet for it. Each collector scrapes on its own schedule, so with `<COLLECTOR>_SCRAPING_INTERVAL_SECONDS` overrides set, these series are refreshed at different rates: a collector's value only changes once per its own interval, and `last_scrape_success` of a slow collector can stay `0` for up to that long after Dagster recovers.
 
 ### `dagster_exporter_scrape_duration_seconds` (Gauge)
 

@@ -83,7 +83,8 @@ func runCollector(ctx context.Context, c *collector.DagsterCollector, name strin
 
 // scheduledCollectors lists the collectors that have a schedule, in the order
 // of config.CollectorNames and then the Dagster+ ones. The Dagster+ collectors
-// have none unless the exporter was given a Dagster+ token.
+// have none unless the exporter was given a Dagster+ token, and a collector
+// turned off with <NAME>_ENABLED=false has none either.
 func scheduledCollectors(schedules map[string]config.CollectorSchedule) []string {
 	var names []string
 	for _, name := range config.ActiveCollectorNames(true) {

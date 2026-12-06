@@ -43,7 +43,8 @@ func init() {
 		prefix := strings.ToUpper(name)
 		configEnvVars = append(configEnvVars,
 			prefix+"_SCRAPING_INTERVAL_SECONDS",
-			prefix+"_SCRAPING_TIMEOUT_SECONDS")
+			prefix+"_SCRAPING_TIMEOUT_SECONDS",
+			prefix+"_ENABLED")
 	}
 }
 
@@ -339,6 +340,128 @@ func TestLoadAssetStaleStatusEnabled(t *testing.T) {
 	setEnv(t, map[string]string{"ASSET_STALE_STATUS_ENABLED": "flase"})
 	_, err := Load()
 	require.ErrorContains(t, err, "ASSET_STALE_STATUS_ENABLED")
+}
+
+func TestLoadRunsEveryCollectorByDefault(t *testing.T) {
+	setEnv(t, nil)
+	cfg, err := Load()
+	require.NoError(t, err)
+	for _, name := range CollectorNames {
+		assert.Contains(t, cfg.Collectors, name)
+	}
+}
+
+func TestLoadCollectorEnabled(t *testing.T) {
+	for value, want := range map[string]bool{"": true, "true": true, "TRUE": true, "false": false, "False": false} {
+		setEnv(t, map[string]string{"ASSET_CHECKS_ENABLED": value})
+		cfg, err := Load()
+		require.NoError(t, err, value)
+		_, running := cfg.Collectors["asset_checks"]
+		assert.Equal(t, want, running, value)
+		for _, name := range CollectorNames {
+			if name != "asset_checks" {
+				assert.Contains(t, cfg.Collectors, name, "only asset_checks is affected (%q)", value)
+			}
+		}
+	}
+
+	setEnv(t, map[string]string{"ASSET_CHECKS_ENABLED": "flase"})
+	_, err := Load()
+	require.ErrorContains(t, err, "ASSET_CHECKS_ENABLED")
+}
+
+func TestLoadTurnsOffSeveralCollectors(t *testing.T) {
+	setEnv(t, map[string]string{
+		"ASSET_CHECKS_ENABLED": "false",
+		"BACKFILLS_ENABLED":    "false",
+		"ACTIVE_RUNS_ENABLED":  "true",
+	})
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.NotContains(t, cfg.Collectors, "asset_checks")
+	assert.NotContains(t, cfg.Collectors, "backfills")
+	assert.Contains(t, cfg.Collectors, "active_runs")
+	assert.Len(t, cfg.Collectors, len(CollectorNames)-2)
+}
+
+func TestLoadLogsEachTurnedOffCollectorOnce(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	setEnv(t, map[string]string{"ASSET_CHECKS_ENABLED": "false"})
+	_, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(buf.String(), "\n"), buf.String())
+	assert.Contains(t, buf.String(), "collector asset_checks is turned off (ASSET_CHECKS_ENABLED=false)")
+
+	buf.Reset()
+	setEnv(t, nil)
+	_, err = Load()
+	require.NoError(t, err)
+	assert.Empty(t, buf.String(), "nothing is logged while every collector is on")
+}
+
+func TestLoadWarnsAboutTheScheduleOfATurnedOffCollector(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	setEnv(t, map[string]string{
+		"ASSET_CHECKS_ENABLED":                   "false",
+		"ASSET_CHECKS_SCRAPING_INTERVAL_SECONDS": "86400",
+	})
+	_, err := Load()
+	require.NoError(t, err, "a leftover override is harmless")
+	assert.Contains(t, buf.String(), "warning: ASSET_CHECKS_SCRAPING_INTERVAL_SECONDS has no effect, because ASSET_CHECKS_ENABLED=false")
+	assert.NotContains(t, buf.String(), "ASSET_CHECKS_SCRAPING_TIMEOUT_SECONDS", "only the variables that are set are named")
+}
+
+func TestLoadRejectsTurningOffTheDefinitionsRoster(t *testing.T) {
+	setEnv(t, map[string]string{"DEFINITIONS_ROSTER_ENABLED": "false"})
+	_, err := Load()
+	require.ErrorContains(t, err, "DEFINITIONS_ROSTER_ENABLED")
+	require.ErrorContains(t, err, "other collectors depend on it")
+
+	setEnv(t, map[string]string{"DEFINITIONS_ROSTER_ENABLED": "true"})
+	cfg, err := Load()
+	require.NoError(t, err, "saying it is on is fine")
+	assert.Contains(t, cfg.Collectors, "definitions_roster")
+}
+
+func TestLoadCompletedRunsSettingsAreValidatedWhenItIsTurnedOff(t *testing.T) {
+	setEnv(t, map[string]string{
+		"COMPLETED_RUNS_ENABLED":                   "false",
+		"COMPLETED_RUNS_SCRAPING_INTERVAL_SECONDS": "60",
+	})
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.NotContains(t, cfg.Collectors, "completed_runs")
+	assert.Equal(t, cacheTTLScrapingIntervalMultiplier*time.Minute, cfg.CacheTTL,
+		"the derived defaults still follow its interval rather than a zero one")
+}
+
+func TestLoadAgentsEnabled(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	setEnv(t, map[string]string{"AGENTS_ENABLED": "flase"})
+	_, err := Load()
+	require.ErrorContains(t, err, "AGENTS_ENABLED", "a typo fails on open-source Dagster too")
+
+	setEnv(t, map[string]string{"AGENTS_ENABLED": "false"})
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.NotContains(t, cfg.Collectors, "agents")
+	assert.Empty(t, buf.String(), "agents does not run without a Dagster+ token, so turning it off is not news")
+
+	setEnv(t, map[string]string{"AGENTS_ENABLED": "false", "DAGSTER_CLOUD_API_TOKEN": "user:secret-token"})
+	cfg, err = Load()
+	require.NoError(t, err)
+	assert.NotContains(t, cfg.Collectors, "agents")
+	assert.Len(t, cfg.Collectors, len(CollectorNames))
+	assert.Contains(t, buf.String(), "collector agents is turned off")
 }
 
 // writeCAFile writes the certificate of a throwaway TLS server to a PEM file,

@@ -430,3 +430,20 @@ func TestCollectDefinitionsRosterAsksForTicksInAWayDagsterAnswers(t *testing.T) 
 		"the roster query must ask for ticks in a way Dagster actually answers; a bare limit returns nothing")
 	assert.Contains(t, c.sensorTickStatus, SensorKey{SensorName: "sensor_a", LocationName: "loc_a"})
 }
+
+func TestCollectDefinitionsRosterDoesNotSeedCompletedRunsWhenItIsTurnedOff(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data": {"repositoriesOrError": {"__typename": "RepositoryConnection",
+			"nodes": [{"name": "repo", "location": {"name": "loc_a"}, "jobs": [{"name": "job_a"}], "schedules": []}]}}}`))
+	}))
+	defer ts.Close()
+
+	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c.DisableCompletedRuns()
+
+	require.NoError(t, CollectDefinitionsRoster(t.Context(), c))
+	assert.Contains(t, c.knownJobs, JobKey{JobName: "job_a", LocationName: "loc_a"}, "the roster itself still runs")
+	assert.Zero(t, testutil.CollectAndCount(c.completedRunsCounter),
+		"a counter at 0 for every job would read as no failed runs, not as not collected")
+}

@@ -33,6 +33,8 @@ The asset-metadata collector asks for nothing until `ASSET_METADATA_VALUES` list
 
 The op-pool-concurrency collector is the opposite case: it can't be folded into anything else, because `instance.concurrencyLimits` is a top-level field with no relationship to runs, jobs, or repositories at all — it's Dagster's own event-log storage answering "how many slots are claimed against this pool right now," independent of which run or job a step belongs to. It also needs no zero-fill logic of its own (contrast with the active-runs collector's `dagster_run_queue_concurrency_key_backlog` handling, and see [#81](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/issues/81)): Dagster's storage already remembers every pool that has ever claimed a slot and keeps reporting it at zero once idle, so the collector just replaces its whole map on every scrape instead of accumulating one.
 
+Any collector but the definitions roster can be turned off with `<COLLECTOR>_ENABLED=false`. Config leaves it out of the schedules, so it is never started and its self-health series are never seeded. The roster can't be turned off: active runs reports idle jobs as `0` from its job list, completed runs and the last-run metrics are kept per roster job, the schedule, sensor and job tag metrics come from it, and it is fetched before any other collector starts.
+
 ## The definitions-roster collector
 
 Named for what it actually fetches: `repositoriesOrError`, which exposes jobs, schedules, and sensors as independent sibling fields on Dagster's `Repository` type (not reachable only via jobs), so all three come back from one query.
