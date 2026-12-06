@@ -2,12 +2,12 @@ apiVersion: v2
 name: dagster-prometheus-exporter
 description: A Prometheus exporter for Dagster run metrics
 type: application
-version: 0.1.16
+version: 0.1.17
 # Must exactly match a real tag on ghcr.io/hirofumitsuda/dagster-prometheus-exporter
 # (no "v" prefix — docker/metadata-action's {{version}} pattern in
 # docker-publish.yml strips it from the git tag when publishing), since
 # templates/deployment.yaml defaults image.tag to this value.
-appVersion: "0.11.0"
+appVersion: "0.12.1"
 home: https://github.com/HirofumiTsuda/dagster-prometheus-exporter
 sources:
   - https://github.com/HirofumiTsuda/dagster-prometheus-exporter
@@ -36,8 +36,8 @@ annotations:
       url: https://raw.githubusercontent.com/HirofumiTsuda/dagster-prometheus-exporter/main/docs/images/grafana-dashboard.png
   artifacthub.io/changes: |
     - kind: changed
-      description: "The default image is exporter 0.11.0 (from 0.10.0). It runs two new collectors by default, asset_checks and backfills, so it sends two more GraphQL queries to Dagster on every scrape interval. If asset_checks is slow on a deployment with many assets, set env.ASSET_CHECKS_SCRAPING_INTERVAL_SECONDS to a longer interval."
+      description: "The default image is exporter 0.12.1 (from 0.11.0). It can turn a collector off with <COLLECTOR>_ENABLED=false, and its Alpine packages are upgraded: the 0.12.0 image had 7 HIGH findings and was not signed, so use 0.12.1."
     - kind: added
-      description: "assetMetadataValues: a YAML map from an asset key to the metadata labels to export on dagster_asset_metadata_value, for example orders: [row_count]. Rendered as the JSON that ASSET_METADATA_VALUES takes. Empty, the default, exports nothing."
+      description: "disabledCollectors: a list of collector names to turn off, for example [asset_checks]. The chart sets <NAME>_ENABLED to false for each one. The render fails for definitions_roster, an unknown name, or a name also set in env. Needs exporter 0.12.0 or newer. The default, empty, runs every collector."
     - kind: added
-      description: "assetMetadataValueZero (DagsterAssetMetadataValueZero): an asset recorded row_count = 0. Ships disabled: list the assets in assetMetadataValues first, then enable it and narrow expr to your assets."
+      description: "The chart README has a Turning collectors off section: each collector's metrics, dashboard panels and default alerts, and which collectors read another's data."
