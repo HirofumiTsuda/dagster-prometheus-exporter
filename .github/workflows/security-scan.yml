@@ -7,6 +7,8 @@ on:
       - "charts/**"
       - "uv.lock"
       - "pyproject.toml"
+      # The runtime image's packages come from this Dockerfile.
+      - "docker/exporter.Dockerfile"
       - ".github/workflows/security-scan.yml"
   schedule:
     # Vulnerabilities are found in images and packages that were clean when
@@ -49,6 +51,25 @@ jobs:
           scan-type: fs
           scan-ref: uv.lock
           scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          version: ${{ env.TRIVY_VERSION }}
+
+  # A pull request that changes the Dockerfile builds the image and scans it,
+  # so the change is checked before it is merged. The job below only ever sees
+  # an image that is already published.
+  image:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - run: docker build -f docker/exporter.Dockerfile -t exporter-scan:pr .
+
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: exporter-scan:pr
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
