@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -462,6 +463,27 @@ func TestLoadAgentsEnabled(t *testing.T) {
 	assert.NotContains(t, cfg.Collectors, "agents")
 	assert.Len(t, cfg.Collectors, len(CollectorNames))
 	assert.Contains(t, buf.String(), "collector agents is turned off")
+}
+
+func TestChartKnowsEveryTurnableOffCollector(t *testing.T) {
+	template, err := os.ReadFile(filepath.Join("..", "..", "charts", "dagster-prometheus-exporter", "templates", "configmap.yaml"))
+	require.NoError(t, err)
+	list := regexp.MustCompile(`\(has \$name \(list ([^)]*)\)\)`).FindSubmatch(template)
+	require.NotNil(t, list, "configmap.yaml no longer has the list of names disabledCollectors accepts")
+
+	var inChart []string
+	for _, name := range regexp.MustCompile(`"([^"]+)"`).FindAllSubmatch(list[1], -1) {
+		inChart = append(inChart, string(name[1]))
+	}
+
+	var want []string
+	for _, name := range ActiveCollectorNames(true) {
+		if name != requiredCollector {
+			want = append(want, name)
+		}
+	}
+	assert.ElementsMatch(t, want, inChart,
+		"the list in configmap.yaml must be every collector except %s", requiredCollector)
 }
 
 // writeCAFile writes the certificate of a throwaway TLS server to a PEM file,

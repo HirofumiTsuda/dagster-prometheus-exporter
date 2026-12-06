@@ -15,12 +15,12 @@ data:
   {{- end }}
   ASSET_METADATA_VALUES: {{ .Values.assetMetadataValues | toJson | quote }}
   {{- end }}
-  {{- range $name := .Values.disabledCollectors }}
+  {{- range $name := uniq .Values.disabledCollectors }}
   {{- $key := printf "%s_ENABLED" (upper $name) }}
   {{- if eq $name "definitions_roster" }}
   {{- fail "disabledCollectors cannot contain definitions_roster: the other collectors depend on it" }}
   {{- end }}
-  {{- /* Every name in config.CollectorNames and DagsterPlusCollectorNames except definitions_roster. */}}
+  {{- /* Every name in config.CollectorNames and DagsterPlusCollectorNames except definitions_roster. TestChartKnowsEveryTurnableOffCollector fails when this list drifts. */}}
   {{- if not (has $name (list "active_runs" "completed_runs" "code_location_status" "daemon_health" "asset_status" "asset_checks" "asset_metadata" "backfills" "op_pool_concurrency" "agents")) }}
   {{- fail (printf "disabledCollectors: unknown collector %q (see the collector label of dagster_exporter_last_scrape_success)" $name) }}
   {{- end }}

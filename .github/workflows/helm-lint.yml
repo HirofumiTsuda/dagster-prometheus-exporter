@@ -92,6 +92,14 @@ jobs:
               exit 1
             fi
           done
+          # A name listed twice renders once: a repeated ConfigMap key is invalid.
+          dup="$(helm template charts/dagster-prometheus-exporter \
+            --set-json 'disabledCollectors=["asset_checks","asset_checks"]' \
+            --show-only templates/configmap.yaml | grep -c 'ASSET_CHECKS_ENABLED')"
+          if [ "$dup" != 1 ]; then
+            echo "::error::A name listed twice in disabledCollectors should render once, got $dup" >&2
+            exit 1
+          fi
 
       - name: Reject unusable disabledCollectors
         run: |
