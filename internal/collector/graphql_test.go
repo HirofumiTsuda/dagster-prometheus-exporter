@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -468,4 +470,66 @@ func TestDoGraphQLLogsDurationOfFailedCalls(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, buf.String(), "GetAssetNodes")
 	assert.Contains(t, buf.String(), "failed:")
+}
+
+// graphQLRequestCount is how many requests of one operation the histogram has
+// seen so far. The histogram is package-level, so a test compares before and
+// after rather than expecting zero.
+func graphQLRequestCount(t *testing.T, operation string) uint64 {
+	t.Helper()
+	var m dto.Metric
+	require.NoError(t, graphQLRequestDuration.WithLabelValues(operation).(prometheus.Metric).Write(&m))
+	return m.GetHistogram().GetSampleCount()
+}
+
+func TestDoGraphQLRecordsDurationPerOperation(t *testing.T) {
+	status := http.StatusOK
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"data": {"assetNodes": []}}`))
+	}))
+	defer ts.Close()
+
+	client := dagsterClient{endpoint: ts.URL}
+	req := getAssetNodesRequest(true)
+	before := graphQLRequestCount(t, "GetAssetNodes")
+	other := graphQLRequestCount(t, "GetAssetKeys")
+
+	_, err := query[GraphQLAssetNodesResponse](t.Context(), req, client)
+	require.NoError(t, err)
+	assert.Equal(t, before+1, graphQLRequestCount(t, "GetAssetNodes"))
+
+	status = http.StatusBadGateway
+	_, err = query[GraphQLAssetNodesResponse](t.Context(), req, client)
+	require.Error(t, err)
+	assert.Equal(t, before+2, graphQLRequestCount(t, "GetAssetNodes"), "a failed request is recorded too")
+
+	assert.Equal(t, other, graphQLRequestCount(t, "GetAssetKeys"), "another operation is not touched")
+}
+
+func TestCollectorExposesGraphQLRequestDuration(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data": {"assetNodes": []}}`))
+	}))
+	defer ts.Close()
+	_, err := query[GraphQLAssetNodesResponse](t.Context(), getAssetNodesRequest(true), dagsterClient{endpoint: ts.URL})
+	require.NoError(t, err)
+
+	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	reg := prometheus.NewPedanticRegistry()
+	require.NoError(t, reg.Register(c))
+	families, err := reg.Gather()
+	require.NoError(t, err)
+
+	for _, f := range families {
+		if f.GetName() != "dagster_exporter_graphql_request_duration_seconds" {
+			continue
+		}
+		for _, m := range f.GetMetric() {
+			require.Len(t, m.GetLabel(), 1, "operation is the only label")
+			assert.Equal(t, "operation", m.GetLabel()[0].GetName())
+		}
+		return
+	}
+	t.Fatal("dagster_exporter_graphql_request_duration_seconds is not exposed")
 }

@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 // closeBody closes an HTTP response body, discarding the error. By this
@@ -96,6 +98,25 @@ func graphQLOperationName(request *GraphQLRequest) string {
 	}
 	return "unknown"
 }
+
+// graphQLRequestDuration is how long each GraphQL operation takes, from the
+// request being sent to the reply being decoded. It is package-level, like
+// graphQLClient, because doGraphQL is a function and not a method, and the
+// collector forwards it in Describe and Collect.
+//
+// The only label is the operation name, a fixed set of about fifteen: no asset
+// names or variables, so nothing a user would not want to share. A request
+// that failed is recorded too, since a timeout is the slowest request there is.
+// The buckets run from a local SQLite Dagster, which answers in milliseconds,
+// to a slow Dagster+ deployment, where one query can take tens of seconds.
+var graphQLRequestDuration = prometheus.NewHistogramVec(
+	prometheus.HistogramOpts{
+		Name:    "dagster_exporter_graphql_request_duration_seconds",
+		Help:    "Duration of each GraphQL request to Dagster, per operation",
+		Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60},
+	},
+	[]string{"operation"},
+)
 
 // logGraphQLTiming logs one GraphQL call's operation, duration, response size
 // and, for the one query whose cost scales with its input, how many asset keys
@@ -187,12 +208,14 @@ const dagsterCloudAPITokenHeader = "Dagster-Cloud-Api-Token"
 func doGraphQL(ctx context.Context, request *GraphQLRequest, client dagsterClient, out graphQLResponse) (err error) {
 	var body io.Reader
 	var counter *countingReader
-	if client.debug {
-		start := time.Now()
-		defer func() {
-			logGraphQLTiming(request, time.Since(start), counter, err)
-		}()
-	}
+	start := time.Now()
+	defer func() {
+		elapsed := time.Since(start)
+		graphQLRequestDuration.WithLabelValues(graphQLOperationName(request)).Observe(elapsed.Seconds())
+		if client.debug {
+			logGraphQLTiming(request, elapsed, counter, err)
+		}
+	}()
 
 	jsonBytes, err := json.Marshal(request)
 	if err != nil {
