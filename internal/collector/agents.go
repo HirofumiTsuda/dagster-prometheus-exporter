@@ -39,7 +39,7 @@ type agentsSummary struct {
 // when DAGSTER_CLOUD_API_TOKEN is set. Sending it to open-source Dagster would
 // fail every scrape and show up as an exporter error.
 func CollectAgents(ctx context.Context, c *DagsterCollector) error {
-	resp, err := getAgents(ctx, getAgentsRequest(), c.client)
+	resp, err := query[GraphQLAgentsResponse](ctx, getAgentsRequest(), c.client)
 	if err != nil {
 		log.Printf("failed to collect agents from dagster: %v", err)
 		return err

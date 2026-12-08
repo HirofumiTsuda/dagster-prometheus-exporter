@@ -444,11 +444,11 @@ func TestDoGraphQLLogsTimingOnlyWhenDebugIsOn(t *testing.T) {
 	req := getAssetsLatestInfoRequest([]AssetKeyPath{{"secret_schema", "secret_table"}, {"b"}})
 
 	buf := captureLog(t)
-	_, err := getAssetsLatestInfo(t.Context(), req, dagsterClient{endpoint: ts.URL})
+	_, err := query[GraphQLAssetsLatestInfoResponse](t.Context(), req, dagsterClient{endpoint: ts.URL})
 	require.NoError(t, err)
 	assert.Empty(t, buf.String(), "no timing log unless debug is enabled")
 
-	_, err = getAssetsLatestInfo(t.Context(), req, dagsterClient{endpoint: ts.URL, debug: true})
+	_, err = query[GraphQLAssetsLatestInfoResponse](t.Context(), req, dagsterClient{endpoint: ts.URL, debug: true})
 	require.NoError(t, err)
 	out := buf.String()
 	assert.Contains(t, out, "GetAssetsLatestInfo")
@@ -464,7 +464,7 @@ func TestDoGraphQLLogsDurationOfFailedCalls(t *testing.T) {
 	defer ts.Close()
 
 	buf := captureLog(t)
-	_, err := getAssetNodes(t.Context(), getAssetNodesRequest(true), dagsterClient{endpoint: ts.URL, debug: true})
+	_, err := query[GraphQLAssetNodesResponse](t.Context(), getAssetNodesRequest(true), dagsterClient{endpoint: ts.URL, debug: true})
 	require.Error(t, err)
 	assert.Contains(t, buf.String(), "GetAssetNodes")
 	assert.Contains(t, buf.String(), "failed:")
