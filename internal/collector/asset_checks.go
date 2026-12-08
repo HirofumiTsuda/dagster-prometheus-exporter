@@ -31,7 +31,7 @@ type assetCheckEntry struct {
 // A check with no execution yet produces no entry instead of a status of its
 // own, the same way an asset that never ran has no last-materialization series.
 func CollectAssetChecks(ctx context.Context, c *DagsterCollector) error {
-	resp, err := getAssetChecks(ctx, getAssetChecksRequest(), c.client)
+	resp, err := query[GraphQLAssetChecksResponse](ctx, getAssetChecksRequest(), c.client)
 	if err != nil {
 		log.Printf("failed to collect asset checks from dagster: %v", err)
 		return err

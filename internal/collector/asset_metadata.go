@@ -54,7 +54,7 @@ func CollectAssetMetadata(ctx context.Context, c *DagsterCollector) error {
 		assetKeys = append(assetKeys, strings.Split(assetKey, "/"))
 	}
 
-	resp, err := getAssetMetadata(ctx, getAssetMetadataRequest(assetKeys), c.client)
+	resp, err := query[GraphQLAssetMetadataResponse](ctx, getAssetMetadataRequest(assetKeys), c.client)
 	if err != nil {
 		log.Printf("failed to collect asset metadata from dagster: %v", err)
 		return err
