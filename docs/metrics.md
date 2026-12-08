@@ -548,6 +548,22 @@ Labels: `collector`
 
 Total number of failed scrapes for that collector, since the exporter started.
 
+### `dagster_exporter_graphql_request_duration_seconds` (Histogram)
+
+Labels: `operation`
+
+How long each GraphQL request to Dagster takes, from sending it to decoding the reply. `dagster_exporter_scrape_duration_seconds` says how long a collector took, and some collectors send more than one query: `asset_status` sends `GetAssetNodes` and `GetAssetsLatestInfo`, and `completed_runs` pages through `GetRuns`. This one says which query was slow, and keeps the distribution, where the gauge keeps only the latest scrape.
+
+`operation` is the name of the query: `GetAgents`, `GetAssetChecks`, `GetAssetKeys`, `GetAssetMetadata`, `GetAssetNodes`, `GetAssetsLatestInfo`, `GetBackfills`, `GetConcurrencyLimits`, `GetDaemonHealth`, `GetDefinitionsRoster`, `GetRuns`, `GetVersion`, `GetWorkspaceStatus` and `SeedLastRuns`. `SeedLastRuns` reads the latest completed runs of up to 50 jobs per request, and is the one to watch on a deployment with many jobs. `GetAssetKeys` replaces `GetAssetNodes` when `ASSET_STALE_STATUS_ENABLED=false`. The label never holds an asset name or a query variable. `GetVersion` is the request behind `/readyz`, so it is recorded on every readiness probe. A request that failed or timed out is recorded too, since that is the slowest request there is. The buckets run from 5ms to 60s, to cover a local SQLite Dagster and a slow Dagster+ deployment.
+
+The slowest operation over the last 15 minutes:
+
+```promql
+histogram_quantile(0.9, sum by (operation, le) (rate(dagster_exporter_graphql_request_duration_seconds_bucket[15m])))
+```
+
+The response size and the number of asset keys per request are not exported. `LOG_LEVEL=debug` logs them.
+
 ### `dagster_exporter_build_info` (Gauge)
 
 Labels: `version`, `commit`
