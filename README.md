@@ -19,6 +19,15 @@ A Prometheus exporter for [Dagster](https://dagster.io/). It polls Dagster's Gra
 
 ![Dagster Run Monitoring dashboard in Grafana](docs/images/grafana-dashboard.png)
 
+## The family
+
+| Project | Does |
+| --- | --- |
+| **dagster-prometheus-exporter** (this one) | Metrics: run counts and durations, schedules and sensors, asset status. It polls Dagster's GraphQL API, so it needs no change to your pipeline. |
+| [`dagster-otel`](https://github.com/HirofumiTsuda/dagster-otel) | Traces: a span per op/asset step, and log lines that carry the trace id, with an explicit `@traced()` decorator. Its README has a [combined demo](https://github.com/HirofumiTsuda/dagster-otel#combined-demo-this-project--dagster-prometheus-exporter) with this exporter. |
+| [`opentelemetry-instrumentation-dagster`](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster) | The same traces with no `@traced()` in your code: it applies `dagster-otel` to your decorators for you. |
+| [`dagster-access-gate`](https://github.com/HirofumiTsuda/dagster-access-gate) | Who did what: an audit log and role-based access control for Dagster OSS, as a reverse proxy in front of `dagster-webserver`. The user comes from your SSO login (JWT/OIDC), and Dagster is not changed. |
+
 ## Table of Contents
 
 - [Quick Start](#quick-start)
