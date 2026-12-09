@@ -231,7 +231,10 @@ jobs:
             METRICS=$(curl -sf http://localhost:9101/metrics)
             MISSING=""
             while read -r name; do
-              echo "$METRICS" | grep -q "^${name}{" || MISSING="$MISSING $name"
+              # A histogram has no series under its own name, only _bucket,
+              # _sum and _count, so a family counts as present when its
+              # _count is (dagster_exporter_graphql_request_duration_seconds).
+              echo "$METRICS" | grep -qE "^${name}(_count)?\{" || MISSING="$MISSING $name"
             done < /tmp/expected-metrics-asserted.txt
             [ -z "$MISSING" ] && break
             sleep 2
