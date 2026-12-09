@@ -1445,6 +1445,37 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       }
+    },
+    {
+      "title": "Exporter GraphQL Request Duration (p90)",
+      "description": "90th percentile of how long each GraphQL request to Dagster takes, per operation, over the rate window. Shows which query makes a collector slow: dagster_exporter_scrape_duration_seconds only says how long a whole collector took. A line that climbs for one operation (GetAssetNodes, GetRuns, SeedLastRuns, ...) is the query to look at.",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.9, sum by (operation, le) (rate(dagster_exporter_graphql_request_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "{{operation}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 109
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      }
     }
   ],
   "templating": {
