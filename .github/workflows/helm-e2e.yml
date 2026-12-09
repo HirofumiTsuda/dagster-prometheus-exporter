@@ -234,7 +234,7 @@ jobs:
               # A histogram has no series under its own name, only _bucket,
               # _sum and _count, so a family counts as present when its
               # _count is (dagster_exporter_graphql_request_duration_seconds).
-              echo "$METRICS" | grep -qE "^${name}(_count)?\{" || MISSING="$MISSING $name"
+              grep -qE "^${name}(_count)?([ {]|$)" <<< "$METRICS" || MISSING="$MISSING $name"
             done < /tmp/expected-metrics-asserted.txt
             [ -z "$MISSING" ] && break
             sleep 2
