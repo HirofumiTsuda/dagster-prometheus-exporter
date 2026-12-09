@@ -46,6 +46,7 @@ type DagsterCollector struct {
 	opPoolAssignedStepsDesc               *prometheus.Desc
 	opPoolPendingStepsDesc                *prometheus.Desc
 	opPoolLimitDesc                       *prometheus.Desc
+	runQueueMaxConcurrentRunsDesc         *prometheus.Desc
 	jobTagsDesc                           *prometheus.Desc
 	jobAutomationDesc                     *prometheus.Desc
 
@@ -88,6 +89,9 @@ type DagsterCollector struct {
 	assetMetadataValues map[string][]string
 	assetMetadata       []assetMetadataEntry
 	opPoolConcurrency   map[string]opPoolConcurrencyEntry
+	// runQueueMaxConcurrentRuns is nil when Dagster reported no run queue
+	// config, so the gauge is absent rather than a misleading 0.
+	runQueueMaxConcurrentRuns *int
 	// jobTagKeys is set by SetJobTagLabels and never changes after that.
 	// jobTags holds each job's values for those keys, in the same order.
 	jobTagKeys    []string
@@ -335,6 +339,12 @@ func NewDagsterCollector(ctx context.Context, dagsterGraphQLEndpoint string, dag
 			[]string{"pool", "using_default_limit"},
 			nil,
 		),
+		runQueueMaxConcurrentRunsDesc: prometheus.NewDesc(
+			"dagster_run_queue_max_concurrent_runs",
+			"Maximum number of runs the queued run coordinator may execute at once. Absent when Dagster reports no run queue config",
+			nil,
+			nil,
+		),
 		jobTagsDesc: newJobTagsDesc(nil),
 		jobAutomationDesc: prometheus.NewDesc(
 			"dagster_job_automation_running",
@@ -411,6 +421,7 @@ func (c *DagsterCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- c.opPoolAssignedStepsDesc
 	ch <- c.opPoolPendingStepsDesc
 	ch <- c.opPoolLimitDesc
+	ch <- c.runQueueMaxConcurrentRunsDesc
 	ch <- c.jobTagsDesc
 	ch <- c.jobAutomationDesc
 	c.completedRunsCounter.Describe(ch)
@@ -435,6 +446,7 @@ func (c *DagsterCollector) Collect(ch chan<- prometheus.Metric) {
 	reflectBackfills(c, ch)
 	reflectAssetMetadata(c, ch)
 	reflectOpPoolConcurrency(c, ch)
+	reflectRunQueueMaxConcurrentRuns(c, ch)
 	reflectJobTags(c, ch)
 	reflectJobAutomation(c, ch)
 	c.completedRunsCounter.Collect(ch)

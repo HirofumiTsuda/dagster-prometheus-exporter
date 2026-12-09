@@ -1,6 +1,7 @@
 package collector
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -29,12 +30,23 @@ const concurrencyLimitsBody = `{
 	}
 }`
 
-func concurrencyLimitsServer(t *testing.T, body string) *httptest.Server {
+const runQueueConfigBody = `{"data":{"instance":{"runQueueConfig":{"maxConcurrentRuns":10}}}}`
+const runQueueConfigNullBody = `{"data":{"instance":{"runQueueConfig":null}}}`
+
+// concurrencyLimitsServer answers both queries the op pool collector makes:
+// instance.concurrencyLimits and instance.runQueueConfig.
+func concurrencyLimitsServer(t *testing.T, limitsBody, queueBody string) *httptest.Server {
 	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestBody, err := io.ReadAll(r.Body)
+		assert.NoError(t, err)
+		response := limitsBody
+		if strings.Contains(string(requestBody), "runQueueConfig") {
+			response = queueBody
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, err := w.Write([]byte(body))
+		_, err = w.Write([]byte(response))
 		assert.NoError(t, err)
 	}))
 	t.Cleanup(ts.Close)
@@ -42,7 +54,7 @@ func concurrencyLimitsServer(t *testing.T, body string) *httptest.Server {
 }
 
 func TestCollectOpPoolConcurrency(t *testing.T) {
-	ts := concurrencyLimitsServer(t, concurrencyLimitsBody)
+	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigBody)
 	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
 
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
@@ -67,6 +79,10 @@ func TestCollectOpPoolConcurrency(t *testing.T) {
 	assert.Equal(t, 1, noLimitPool.activeSlots)
 	assert.False(t, noLimitPool.hasLimit,
 		"a null limit must stay unset, not become 0")
+
+	require.NotNil(t, c.runQueueMaxConcurrentRuns,
+		"a configured run queue limit must be captured")
+	assert.Equal(t, 10, *c.runQueueMaxConcurrentRuns)
 }
 
 func TestCollectOpPoolConcurrencyReplacesMapWholesale(t *testing.T) {
@@ -75,20 +91,22 @@ func TestCollectOpPoolConcurrencyReplacesMapWholesale(t *testing.T) {
 	// backlog, this collector relies on Dagster's own storage to keep
 	// reporting an idle pool at zero, and should never itself zero-fill or
 	// retain a pool that Dagster has stopped returning.
-	ts := concurrencyLimitsServer(t, concurrencyLimitsBody)
+	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigBody)
 	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 	require.Contains(t, c.opPoolConcurrency, "db_pool")
 
-	ts2 := concurrencyLimitsServer(t, `{"data": {"instance": {"concurrencyLimits": []}}}`)
+	ts2 := concurrencyLimitsServer(t, `{"data": {"instance": {"concurrencyLimits": []}}}`, runQueueConfigNullBody)
 	c.client.endpoint = ts2.URL
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 
 	assert.Empty(t, c.opPoolConcurrency)
+	assert.Nil(t, c.runQueueMaxConcurrentRuns,
+		"a null runQueueConfig must drop the gauge, not leave the old value")
 }
 
 func TestReflectOpPoolConcurrencyMetrics(t *testing.T) {
-	ts := concurrencyLimitsServer(t, concurrencyLimitsBody)
+	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigBody)
 	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 
@@ -137,6 +155,68 @@ func TestReflectOpPoolConcurrencyMetrics(t *testing.T) {
 	assert.Equal(t, float64(1), active["no_limit_pool"])
 	assert.NotContains(t, limit, "no_limit_pool",
 		"a pool with no reported limit must produce no dagster_op_pool_concurrency_limit series at all")
+}
+
+func TestReflectRunQueueMaxConcurrentRuns(t *testing.T) {
+	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigBody)
+	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
+
+	ch := make(chan prometheus.Metric, 8)
+	go func() {
+		reflectRunQueueMaxConcurrentRuns(c, ch)
+		close(ch)
+	}()
+
+	var values []float64
+	for m := range ch {
+		assert.Contains(t, m.Desc().String(), "dagster_run_queue_max_concurrent_runs")
+		var dm dto.Metric
+		require.NoError(t, m.Write(&dm))
+		assert.Empty(t, dm.GetLabel())
+		values = append(values, dm.GetGauge().GetValue())
+	}
+	assert.Equal(t, []float64{10}, values)
+}
+
+func TestCollectRunQueueConfigNullOmitsMetric(t *testing.T) {
+	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigNullBody)
+	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
+
+	assert.Nil(t, c.runQueueMaxConcurrentRuns)
+	assert.Contains(t, c.opPoolConcurrency, "db_pool",
+		"a null run queue config must not affect op pool collection")
+
+	ch := make(chan prometheus.Metric, 8)
+	go func() {
+		reflectRunQueueMaxConcurrentRuns(c, ch)
+		close(ch)
+	}()
+	for m := range ch {
+		t.Errorf("a null run queue config must emit no metric, got %s", m.Desc())
+	}
+}
+
+func TestCollectRunQueueConfigFailureKeepsOpPoolSeries(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestBody, err := io.ReadAll(r.Body)
+		assert.NoError(t, err)
+		if strings.Contains(string(requestBody), "runQueueConfig") {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, err = w.Write([]byte(concurrencyLimitsBody))
+		assert.NoError(t, err)
+	}))
+	defer ts.Close()
+
+	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
+	assert.Contains(t, c.opPoolConcurrency, "db_pool",
+		"a failed run queue query must not drop the op pool series")
+	assert.Nil(t, c.runQueueMaxConcurrentRuns)
 }
 
 func TestCollectOpPoolConcurrencyReturnsErrorOnServerError(t *testing.T) {

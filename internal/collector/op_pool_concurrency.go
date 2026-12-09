@@ -32,7 +32,8 @@ type opPoolConcurrencyEntry struct {
 
 // CollectOpPoolConcurrency reports Dagster's op/step "pool" concurrency
 // accounting: how many slots are claimed, how many steps are queued behind
-// a pool, and its effective limit.
+// a pool, and its effective limit. It also reads instance.runQueueConfig
+// for the instance-wide dagster_run_queue_max_concurrent_runs gauge.
 //
 // This is a different mechanism from dagster_run_queue_concurrency_key_backlog
 // (see concurrencyKeyTag's doc comment in collector.go), which tracks whole
@@ -84,10 +85,27 @@ func CollectOpPoolConcurrency(ctx context.Context, c *DagsterCollector) error {
 		entries[l.ConcurrencyKey] = entry
 	}
 
+	// The run queue limit is read here, in the collector that already reads
+	// concurrency data from instance, rather than in a new collector with its
+	// own ENABLED switch. A failed query leaves the op pool series alone and
+	// keeps the last value this gauge had, the way the other collectors keep
+	// their last good response.
+	runQueueResp, runQueueErr := query[GraphQLRunQueueConfigResponse](ctx, getRunQueueConfigRequest(), c.client)
+	var maxConcurrentRuns *int
+	if runQueueErr != nil {
+		log.Printf("failed to collect run queue config from dagster: %v", runQueueErr)
+	} else if runQueueConfig := runQueueResp.Data.Instance.RunQueueConfig; runQueueConfig != nil {
+		value := runQueueConfig.MaxConcurrentRuns
+		maxConcurrentRuns = &value
+	}
+
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
 	c.opPoolConcurrency = entries
+	if runQueueErr == nil {
+		c.runQueueMaxConcurrentRuns = maxConcurrentRuns
+	}
 
 	return nil
 }
@@ -134,4 +152,21 @@ func reflectOpPoolConcurrency(c *DagsterCollector, ch chan<- prometheus.Metric) 
 			)
 		}
 	}
+}
+
+// reflectRunQueueMaxConcurrentRuns emits the instance-wide run queue limit
+// when Dagster reported one.
+func reflectRunQueueMaxConcurrentRuns(c *DagsterCollector, ch chan<- prometheus.Metric) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	if c.runQueueMaxConcurrentRuns == nil {
+		return
+	}
+
+	ch <- prometheus.MustNewConstMetric(
+		c.runQueueMaxConcurrentRunsDesc,
+		prometheus.GaugeValue,
+		float64(*c.runQueueMaxConcurrentRuns),
+	)
 }

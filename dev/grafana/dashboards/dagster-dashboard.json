@@ -1146,6 +1146,23 @@
         "x": 12,
         "y": 101
       }
+    },
+    {
+      "title": "Run Queue Max Concurrent Runs",
+      "description": "The instance limit that makes runs wait in the queue. Absent when Dagster reports no run queue config.",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "dagster_run_queue_max_concurrent_runs",
+          "legendFormat": "limit"
+        }
+      ],
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 109
+      }
     }
   ],
   "templating": {

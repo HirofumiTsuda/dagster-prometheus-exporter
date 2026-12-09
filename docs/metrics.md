@@ -199,6 +199,18 @@ A concurrency key is zero-filled (not dropped) once its backlog clears, for the 
 
 This assumes the set of concurrency keys is bounded and small, since a key is zero-filled forever once observed — there's no roster query to prune against (unlike jobs), and nothing currently expires one. That holds for the common case of `tag_concurrency_limits` naming a handful of fixed tag values (e.g. specific `team` or `warehouse` values). It does **not** hold for a limit declared with `applyLimitPerUniqueValue: true` against a high-cardinality tag (a tenant id, a customer id, a date) — every distinct value seen becomes a permanent series until the exporter restarts. See [#81](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/issues/81) if that's your setup.
 
+## `dagster_run_queue_max_concurrent_runs` (Gauge)
+
+No labels.
+
+The value of `instance.runQueueConfig.maxConcurrentRuns`: how many runs the queued run coordinator may execute at once. A run stays `QUEUED` when that many are already running, so reading this next to `dagster_run_queue_concurrency_key_backlog` tells a full queue from an unrelated stall, and lets an alert compare the backlog against the live limit instead of a hard-coded number:
+
+```promql
+sum(dagster_run_queue_concurrency_key_backlog) > dagster_run_queue_max_concurrent_runs
+```
+
+Absent when Dagster reports `instance.runQueueConfig` as `null` — for example when the instance has no queued run coordinator — instead of exporting a misleading `0`. Read by the `op_pool_concurrency` collector, which already reads concurrency data from `instance`; there is no separate collector or `<NAME>_ENABLED` switch for it.
+
 ## `dagster_schedule_status` (Gauge)
 
 Labels: `schedule_name`, `location`, `status`
