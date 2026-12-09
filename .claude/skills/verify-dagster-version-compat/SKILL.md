@@ -160,7 +160,7 @@ for i in $(seq 1 20); do
 done
 MISSING=""
 while read -r name; do
-  echo "$M" | grep -q "^${name}{" || MISSING="$MISSING $name"
+  echo "$M" | grep -qE "^${name}(_count)?\{" || MISSING="$MISSING $name"
 done < /tmp/expected-metrics-compat.txt
 echo "missing (only dagster_exporter_scrape_errors_total expected):$MISSING"
 ```
