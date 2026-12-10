@@ -2,6 +2,7 @@ package collector
 
 import (
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -32,6 +33,55 @@ const concurrencyLimitsBody = `{
 
 const runQueueConfigBody = `{"data":{"instance":{"runQueueConfig":{"maxConcurrentRuns":10}}}}`
 const runQueueConfigNullBody = `{"data":{"instance":{"runQueueConfig":null}}}`
+
+const runQueueConfigUnlimitedBody = `{"data":{"instance":{"runQueueConfig":{"maxConcurrentRuns":-1}}}}`
+const runQueueConfigZeroBody = `{"data":{"instance":{"runQueueConfig":{"maxConcurrentRuns":0}}}}`
+
+// reflectOneRunQueueMaxConcurrentRuns runs the gauge reflector and returns its
+// single exported value, asserting the metric shape on the way through.
+func reflectOneRunQueueMaxConcurrentRuns(t *testing.T, c *DagsterCollector) float64 {
+	t.Helper()
+	ch := make(chan prometheus.Metric, 8)
+	go func() {
+		reflectRunQueueMaxConcurrentRuns(c, ch)
+		close(ch)
+	}()
+	var values []float64
+	for m := range ch {
+		assert.Contains(t, m.Desc().String(), "dagster_run_queue_max_concurrent_runs")
+		var dm dto.Metric
+		require.NoError(t, m.Write(&dm))
+		assert.Empty(t, dm.GetLabel())
+		values = append(values, dm.GetGauge().GetValue())
+	}
+	require.Len(t, values, 1)
+	return values[0]
+}
+
+func TestReflectRunQueueMaxConcurrentRunsUnlimited(t *testing.T) {
+	// Dagster's -1 sentinel means "no limit". It must be exported as +Inf so a
+	// backlog > limit alert stays false and backlog / limit evaluates to 0.
+	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigUnlimitedBody)
+	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
+	require.NotNil(t, c.runQueueMaxConcurrentRuns)
+	assert.Equal(t, -1, *c.runQueueMaxConcurrentRuns)
+
+	value := reflectOneRunQueueMaxConcurrentRuns(t, c)
+	assert.True(t, math.IsInf(value, 1), "unlimited (-1) must be exported as +Inf, got %v", value)
+}
+
+func TestReflectRunQueueMaxConcurrentRunsZero(t *testing.T) {
+	// 0 is a real value ("start no runs"), not a sentinel, so it stays 0.
+	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigZeroBody)
+	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
+	require.NotNil(t, c.runQueueMaxConcurrentRuns)
+
+	value := reflectOneRunQueueMaxConcurrentRuns(t, c)
+	assert.False(t, math.IsInf(value, 1))
+	assert.Equal(t, float64(0), value)
+}
 
 // concurrencyLimitsServer answers both queries the op pool collector makes:
 // instance.concurrencyLimits and instance.runQueueConfig.

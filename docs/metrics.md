@@ -209,6 +209,8 @@ The value of `instance.runQueueConfig.maxConcurrentRuns`: how many runs the queu
 sum(dagster_run_queue_concurrency_key_backlog) > dagster_run_queue_max_concurrent_runs
 ```
 
+Dagster uses `maxConcurrentRuns: -1` for "no limit"; the exporter reports that sentinel as `+Inf`, so `backlog > limit` stays false and `backlog / limit` gives `0`. A configured `0` is a real value ("start no runs"), not a sentinel, and stays `0`.
+
 Absent when Dagster reports `instance.runQueueConfig` as `null` — for example when the instance has no queued run coordinator — instead of exporting a misleading `0`. Read by the `op_pool_concurrency` collector, which already reads concurrency data from `instance`; there is no separate collector or `<NAME>_ENABLED` switch for it.
 
 ## `dagster_schedule_status` (Gauge)

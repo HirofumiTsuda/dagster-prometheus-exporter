@@ -3,6 +3,7 @@ package collector
 import (
 	"context"
 	"log"
+	"math"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -155,7 +156,9 @@ func reflectOpPoolConcurrency(c *DagsterCollector, ch chan<- prometheus.Metric) 
 }
 
 // reflectRunQueueMaxConcurrentRuns emits the instance-wide run queue limit
-// when Dagster reported one.
+// when Dagster reported one. Dagster uses -1 to mean "no limit"; that sentinel
+// is exported as +Inf so backlog/limit comparisons stay false rather than
+// flipping true against a negative number.
 func reflectRunQueueMaxConcurrentRuns(c *DagsterCollector, ch chan<- prometheus.Metric) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
@@ -164,9 +167,14 @@ func reflectRunQueueMaxConcurrentRuns(c *DagsterCollector, ch chan<- prometheus.
 		return
 	}
 
+	value := float64(*c.runQueueMaxConcurrentRuns)
+	if *c.runQueueMaxConcurrentRuns == -1 {
+		value = math.Inf(1)
+	}
+
 	ch <- prometheus.MustNewConstMetric(
 		c.runQueueMaxConcurrentRunsDesc,
 		prometheus.GaugeValue,
-		float64(*c.runQueueMaxConcurrentRuns),
+		value,
 	)
 }
