@@ -21,7 +21,7 @@ RUN go build -ldflags="-w -s \
     -X github.com/HirofumiTsuda/dagster-prometheus-exporter/internal/version.Commit=${COMMIT}" \
     -o /app/exporter ./cmd/exporter
 
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
 # upgrade first: the digest above is the latest alpine:3.24 image, which can be
 # weeks behind the package repository. v0.12.0 shipped busybox and openssl
