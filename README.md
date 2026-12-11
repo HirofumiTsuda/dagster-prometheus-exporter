@@ -15,18 +15,21 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/HirofumiTsuda/dagster-prometheus-exporter.svg)](https://pkg.go.dev/github.com/HirofumiTsuda/dagster-prometheus-exporter)
 [![License: MIT](https://img.shields.io/github/license/HirofumiTsuda/dagster-prometheus-exporter)](LICENSE)
 
-A Prometheus exporter for [Dagster](https://dagster.io/). It polls Dagster's GraphQL API on an interval and exposes run counts, statuses and durations, schedule and sensor state, asset staleness and materialization status, run-queue backlog, op pool concurrency, and code-location load errors as Prometheus metrics. It can also export the numbers an asset records, so a run that succeeds with bad results can alert too: a table that loaded 0 rows, a model whose accuracy dropped, an LLM asset that used far more tokens than usual. It works with both OSS Dagster and [Dagster+](#dagster) (with an API token).
+See Dagster's run queue, failing jobs, daemons, schedules and sensors in Prometheus, and alert on them. It polls Dagster's GraphQL API, so your pipelines need no change, and a Grafana dashboard and alert rules come with it (the rules in the Helm chart).
+
+It exposes run counts, statuses and durations, schedule and sensor state, asset staleness and materialization status, run-queue backlog, op pool concurrency, and code-location load errors as Prometheus metrics. It can also export the numbers an asset records, so a run that succeeds with bad results can alert too: a table that loaded 0 rows, a model whose accuracy dropped, an LLM asset that used far more tokens than usual. It works with both OSS Dagster and [Dagster+](#dagster) (with an API token). A daily check runs it against Dagster 1.9.13 up to the newest release ([Compatibility](#compatibility)).
 
 ![Dagster Run Monitoring dashboard in Grafana](docs/images/grafana-dashboard.png)
 
-## The family
+A rule from the chart, for a run that has waited in the queue too long:
 
-| Project | Does |
-| --- | --- |
-| **dagster-prometheus-exporter** (this one) | Metrics: run counts and durations, schedules and sensors, asset status. It polls Dagster's GraphQL API, so it needs no change to your pipeline. |
-| [`dagster-otel`](https://github.com/HirofumiTsuda/dagster-otel) | Traces: a span per op/asset step, and log lines that carry the trace id, with an explicit `@traced()` decorator. Its README has a [combined demo](https://github.com/HirofumiTsuda/dagster-otel#combined-demo-this-project--dagster-prometheus-exporter) with this exporter. |
-| [`opentelemetry-instrumentation-dagster`](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster) | The same traces with no `@traced()` in your code: it applies `dagster-otel` to your decorators for you. |
-| [`dagster-access-gate`](https://github.com/HirofumiTsuda/dagster-access-gate) | Who did what: an audit log and role-based access control for Dagster OSS, as a reverse proxy in front of `dagster-webserver`. The user comes from your SSO login (JWT/OIDC), and Dagster is not changed. |
+```yaml
+- alert: DagsterRunStuckInQueue
+  expr: dagster_active_run_duration_seconds{status="queued"} > 600
+  for: 5m
+```
+
+The chart ships 16 rules like it, off until you set `alerts.enabled`. See [`values.yaml`](charts/dagster-prometheus-exporter/values.yaml).
 
 ## Table of Contents
 
@@ -34,6 +37,7 @@ A Prometheus exporter for [Dagster](https://dagster.io/). It polls Dagster's Gra
 - [Example: alert when a table loads 0 rows](#example-alert-when-a-table-loads-0-rows)
 - [Example: alert when a model gets worse](#example-alert-when-a-model-gets-worse)
 - [Compatibility](#compatibility)
+- [The family](#the-family)
 - [Motivation](#motivation)
 - [Architecture](#architecture)
 - [Metrics](#metrics)
@@ -139,6 +143,15 @@ The versions marked "all collectors scrape without GraphQL errors" were checked 
 The [Dagster compatibility workflow](.github/workflows/dagster-compat.yml) repeats that check every day, and on any pull request that changes a query, against 1.9.13, the last patch of 1.10, 1.11 and 1.12, the newest 1.13.x and the newest Dagster release. Run `dev/compat/check.sh '==1.12.22'` to do the same for one version locally.
 
 Versions between these are more likely than not to work too, but haven't been individually verified. If you hit a GraphQL error running against a different version, please [open an issue](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/issues/new/choose).
+
+## The family
+
+| Project | Does |
+| --- | --- |
+| **dagster-prometheus-exporter** (this one) | Metrics: run counts and durations, schedules and sensors, asset status. It polls Dagster's GraphQL API, so it needs no change to your pipeline. |
+| [`dagster-otel`](https://github.com/HirofumiTsuda/dagster-otel) | Traces: a span per op/asset step, and log lines that carry the trace id, with an explicit `@traced()` decorator. Its README has a [combined demo](https://github.com/HirofumiTsuda/dagster-otel#combined-demo-this-project--dagster-prometheus-exporter) with this exporter. |
+| [`opentelemetry-instrumentation-dagster`](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster) | The same traces with no `@traced()` in your code: it applies `dagster-otel` to your decorators for you. |
+| [`dagster-access-gate`](https://github.com/HirofumiTsuda/dagster-access-gate) | Who did what: an audit log and role-based access control for Dagster OSS, as a reverse proxy in front of `dagster-webserver`. The user comes from your SSO login (JWT/OIDC), and Dagster is not changed. |
 
 ## Motivation
 
