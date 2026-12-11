@@ -45,6 +45,8 @@ func fakeDagster(t *testing.T) *httptest.Server {
 			out = fmt.Sprintf(`{"data":{"agents":[{"status":"RUNNING","lastHeartbeatTime":%d}]}}`, now)
 		case strings.Contains(query, "concurrencyLimits"):
 			out = `{"data":{"instance":{"concurrencyLimits":[{"concurrencyKey":"pool_a","activeSlotCount":1,"assignedStepCount":0,"pendingStepCount":2,"limit":2,"usingDefaultLimit":false}]}}}`
+		case strings.Contains(query, "runQueueConfig"):
+			out = `{"data":{"instance":{"runQueueConfig":{"maxConcurrentRuns":10}}}}`
 		case strings.Contains(query, "assetsLatestInfo"):
 			out = fmt.Sprintf(`{"data":{"assetsLatestInfo":[{"assetKey":{"path":["asset_a"]},"latestRun":{"status":"SUCCESS","endTime":%d}}]}}`, now)
 		case strings.Contains(query, "assetMaterializations"):
