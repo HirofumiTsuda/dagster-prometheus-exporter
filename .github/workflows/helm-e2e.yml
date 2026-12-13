@@ -51,7 +51,7 @@ jobs:
       # development run the same one. azure/setup-helm defaults to "latest",
       # which is not reproducible and drifted a major version away from the
       # helm used for local chart testing.
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
 
       # For "Determine expected metric families" below — TestListMetricNames
       # runs on the runner directly, not inside a container.
@@ -234,7 +234,7 @@ jobs:
               # A histogram has no series under its own name, only _bucket,
               # _sum and _count, so a family counts as present when its
               # _count is (dagster_exporter_graphql_request_duration_seconds).
-              echo "$METRICS" | grep -qE "^${name}(_count)?\{" || MISSING="$MISSING $name"
+              grep -qE "^${name}(_count)?([ {]|$)" <<< "$METRICS" || MISSING="$MISSING $name"
             done < /tmp/expected-metrics-asserted.txt
             [ -z "$MISSING" ] && break
             sleep 2

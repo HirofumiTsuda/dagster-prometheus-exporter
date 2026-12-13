@@ -1148,6 +1148,23 @@
       }
     },
     {
+      "title": "Run Queue Max Concurrent Runs",
+      "description": "The instance limit that makes runs wait in the queue. Absent when Dagster reports no run queue config.",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "dagster_run_queue_max_concurrent_runs",
+          "legendFormat": "limit"
+        }
+      ],
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 109
+      }
+    },
+    {
       "title": "Exporter GraphQL Request Duration (p90)",
       "description": "90th percentile of how long each GraphQL request to Dagster takes, per operation, over the rate window. Shows which query makes a collector slow: dagster_exporter_scrape_duration_seconds only says how long a whole collector took. A line that climbs for one operation (GetAssetNodes, GetRuns, SeedLastRuns, ...) is the query to look at.",
       "type": "timeseries",
@@ -1167,7 +1184,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 109
+        "y": 114
       }
     }
   ],
