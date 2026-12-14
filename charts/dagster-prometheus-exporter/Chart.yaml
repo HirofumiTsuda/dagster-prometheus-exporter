@@ -2,12 +2,12 @@ apiVersion: v2
 name: dagster-prometheus-exporter
 description: A Prometheus exporter for Dagster run metrics
 type: application
-version: 0.1.18
+version: 0.1.19
 # Must exactly match a real tag on ghcr.io/hirofumitsuda/dagster-prometheus-exporter
 # (no "v" prefix — docker/metadata-action's {{version}} pattern in
 # docker-publish.yml strips it from the git tag when publishing), since
 # templates/deployment.yaml defaults image.tag to this value.
-appVersion: "0.13.0"
+appVersion: "0.14.0"
 home: https://github.com/HirofumiTsuda/dagster-prometheus-exporter
 sources:
   - https://github.com/HirofumiTsuda/dagster-prometheus-exporter
@@ -36,4 +36,6 @@ annotations:
       url: https://raw.githubusercontent.com/HirofumiTsuda/dagster-prometheus-exporter/main/docs/images/grafana-dashboard.png
   artifacthub.io/changes: |
     - kind: changed
-      description: "The default image is exporter 0.13.0 (from 0.12.1). It exports dagster_exporter_graphql_request_duration_seconds, a histogram of how long each GraphQL request to Dagster takes, per operation. Nothing else changes."
+      description: "The default image is exporter 0.14.0 (from 0.13.0). A collector whose scraping interval is longer than the global timeout now gets that interval as its timeout, unless you set <COLLECTOR>_SCRAPING_TIMEOUT_SECONDS. Nothing else changes."
+    - kind: added
+      description: "The exporter in this chart exports dagster_run_queue_max_concurrent_runs, the limit that makes runs wait in the run queue. It reads +Inf when Dagster has no limit."
