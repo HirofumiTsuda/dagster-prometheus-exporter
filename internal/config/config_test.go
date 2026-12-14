@@ -270,6 +270,23 @@ func TestLoadCollectorOverridesApplyToThatCollectorOnly(t *testing.T) {
 	assert.Equal(t, CollectorSchedule{Interval: 15 * time.Second, Timeout: 10 * time.Second}, cfg.Collectors["active_runs"])
 }
 
+func TestLoadLengthenedIntervalBecomesTheCollectorsTimeout(t *testing.T) {
+	setEnv(t, map[string]string{
+		"DAGSTER_SCRAPING_INTERVAL_SECONDS":      "15",
+		"DAGSTER_SCRAPING_TIMEOUT_SECONDS":       "10",
+		"ASSET_STATUS_SCRAPING_INTERVAL_SECONDS": "300",
+		"ACTIVE_RUNS_SCRAPING_INTERVAL_SECONDS":  "5",
+	})
+
+	cfg, err := Load()
+	require.NoError(t, err)
+
+	assert.Equal(t, CollectorSchedule{Interval: 300 * time.Second, Timeout: 300 * time.Second}, cfg.Collectors["asset_status"],
+		"a collector given a longer interval may use it, instead of the global timeout it has outgrown")
+	assert.Equal(t, CollectorSchedule{Interval: 5 * time.Second, Timeout: 10 * time.Second}, cfg.Collectors["active_runs"],
+		"a shorter interval never shortens the timeout")
+}
+
 func TestLoadRejectsUnusableCollectorOverrides(t *testing.T) {
 	for _, env := range []map[string]string{
 		{"ASSET_STATUS_SCRAPING_INTERVAL_SECONDS": "0"},
