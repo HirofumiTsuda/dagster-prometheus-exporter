@@ -425,7 +425,17 @@ func loadCollectorSchedules(names []string, interval, timeout time.Duration) (ma
 		if err != nil {
 			return nil, err
 		}
-		collectorTimeout, err := getEnvDuration(prefix+"_SCRAPING_TIMEOUT_SECONDS", time.Second, timeout)
+		// A collector given a longer interval than the global timeout may use
+		// that interval as its budget, unless it sets its own timeout: an
+		// interval is lengthened for a heavy query, which keeps growing with
+		// the deployment until it outgrows the global timeout and serves only
+		// stale state. Scrapes never overlap, so this cannot stretch the
+		// interval.
+		collectorTimeoutDefault := timeout
+		if collectorInterval != interval {
+			collectorTimeoutDefault = max(timeout, collectorInterval)
+		}
+		collectorTimeout, err := getEnvDuration(prefix+"_SCRAPING_TIMEOUT_SECONDS", time.Second, collectorTimeoutDefault)
 		if err != nil {
 			return nil, err
 		}
