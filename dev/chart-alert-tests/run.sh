@@ -5,20 +5,20 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-chart="$here/../../charts/dagster-prometheus-exporter"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# The rules that ship disabled are enabled here, so they are tested too.
-disabled=$(awk '/^  rules:$/ {in_rules=1} in_rules && /^    [A-Za-z]+:$/ {name=$1} in_rules && /^      enabled: false/ {print name}' "$chart/values.yaml" | tr -d ':')
-set_args=(--set alerts.enabled=true)
-for rule in $disabled; do
-  set_args+=(--set "alerts.rules.${rule}.enabled=true")
-done
+# Make sure the standalone file still matches the chart defaults.
+standalone="$here/../../docs/prometheus-rules.yml"
+"$here/render-rules.sh" > "$work/default-rules.yml"
+if ! diff -u "$standalone" "$work/default-rules.yml"; then
+  echo "Regenerate docs/prometheus-rules.yml with dev/chart-alert-tests/render-rules.sh" >&2
+  exit 1
+fi
+promtool check rules "$standalone"
 
-# spec.groups is the last key of the PrometheusRule, and a rules file is its content.
-helm template "$chart" "${set_args[@]}" --show-only templates/prometheusrule.yaml \
-  | sed -n '/^  groups:/,$p' | sed 's/^  //' > "$work/rules.yml"
+# Exercise every rule, including ones that ship disabled.
+"$here/render-rules.sh" --all > "$work/rules.yml"
 cp "$here/alerts_test.yml" "$work/alerts_test.yml"
 
 promtool check rules "$work/rules.yml"

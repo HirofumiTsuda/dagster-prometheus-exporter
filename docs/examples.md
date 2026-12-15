@@ -1,5 +1,7 @@
 # Example output and PromQL examples
 
+Running Prometheus without the Operator? Start with the [standalone default alert rules](prometheus-rules.yml). The examples below show how to adapt alerts and queries for specific deployments.
+
 What `/metrics` looks like, and queries and alerts built on it. For what each metric means, see the [metrics reference](metrics.md); for the short list, see the [Metrics section](../README.md#metrics) in the main README.
 
 ## Example output
