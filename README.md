@@ -272,6 +272,8 @@ Or pull the published image from GHCR:
 docker run -p 9101:9101 -e DAGSTER_GRAPHQL_ENDPOINT=http://dagster:3000/graphql ghcr.io/hirofumitsuda/dagster-prometheus-exporter:latest
 ```
 
+The image is built for `linux/amd64` and `linux/arm64`, so the same tag can be pulled on x86 and on ARM nodes such as AWS Graviton.
+
 Or build it yourself:
 
 ```sh
