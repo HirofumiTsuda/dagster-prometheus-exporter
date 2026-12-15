@@ -205,6 +205,7 @@ Full label reference, edge cases, and design rationale for every metric below: [
 | `dagster_code_location_load_error` | Gauge | Whether a code location most recently failed to load. |
 | `dagster_run_queue_concurrency_key_backlog` | Gauge | Runs queued behind a tag-based run-queue concurrency limit, per `dagster/concurrency_key` value. |
 | `dagster_run_queue_max_concurrent_runs` | Gauge | The queued run coordinator's `maxConcurrentRuns` — the limit that makes runs wait. Absent when the instance has no run queue config. |
+| `dagster_auto_materialize_paused` | Gauge | `1` when automation is paused for the whole instance. A new instance starts paused, so `1` is normal where automation is not used. |
 | `dagster_op_pool_concurrency_active_slots` | Gauge | Slots currently claimed (steps actively running) against an op/step concurrency pool, per pool — a separate mechanism from the run-queue backlog above. |
 | `dagster_op_pool_concurrency_assigned_steps` | Gauge | Steps assigned a slot against a pool but not yet running, per pool. |
 | `dagster_op_pool_concurrency_pending_steps` | Gauge | Steps waiting for a slot against a pool, not yet assigned one, per pool. |

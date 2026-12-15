@@ -34,7 +34,8 @@ type opPoolConcurrencyEntry struct {
 // CollectOpPoolConcurrency reports Dagster's op/step "pool" concurrency
 // accounting: how many slots are claimed, how many steps are queued behind
 // a pool, and its effective limit. It also reads instance.runQueueConfig
-// for the instance-wide dagster_run_queue_max_concurrent_runs gauge.
+// for the instance-wide dagster_run_queue_max_concurrent_runs gauge, and
+// instance.autoMaterializePaused for dagster_auto_materialize_paused.
 //
 // This is a different mechanism from dagster_run_queue_concurrency_key_backlog
 // (see concurrencyKeyTag's doc comment in collector.go), which tracks whole
@@ -100,12 +101,24 @@ func CollectOpPoolConcurrency(ctx context.Context, c *DagsterCollector) error {
 		maxConcurrentRuns = &value
 	}
 
+	// The automation pause is read the same way, in its own request: a failed
+	// query, or a Dagster that does not have the field, leaves the other
+	// series alone and keeps the last value.
+	pausedResp, pausedErr := query[GraphQLAutoMaterializePausedResponse](ctx, getAutoMaterializePausedRequest(), c.client)
+	if pausedErr != nil {
+		log.Printf("failed to collect auto materialize paused from dagster: %v", pausedErr)
+	}
+
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
 	c.opPoolConcurrency = entries
 	if runQueueErr == nil {
 		c.runQueueMaxConcurrentRuns = maxConcurrentRuns
+	}
+	if pausedErr == nil {
+		paused := pausedResp.Data.Instance.AutoMaterializePaused
+		c.autoMaterializePaused = &paused
 	}
 
 	return nil
@@ -174,6 +187,29 @@ func reflectRunQueueMaxConcurrentRuns(c *DagsterCollector, ch chan<- prometheus.
 
 	ch <- prometheus.MustNewConstMetric(
 		c.runQueueMaxConcurrentRunsDesc,
+		prometheus.GaugeValue,
+		value,
+	)
+}
+
+// reflectAutoMaterializePaused emits 1 when automation is paused for the
+// instance and 0 when it is not. Nothing is emitted before the first
+// successful read.
+func reflectAutoMaterializePaused(c *DagsterCollector, ch chan<- prometheus.Metric) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	if c.autoMaterializePaused == nil {
+		return
+	}
+
+	value := 0.0
+	if *c.autoMaterializePaused {
+		value = 1
+	}
+
+	ch <- prometheus.MustNewConstMetric(
+		c.autoMaterializePausedDesc,
 		prometheus.GaugeValue,
 		value,
 	)
