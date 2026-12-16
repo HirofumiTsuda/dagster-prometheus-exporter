@@ -31,6 +31,9 @@ const concurrencyLimitsBody = `{
 	}
 }`
 
+const autoMaterializePausedTrueBody = `{"data":{"instance":{"autoMaterializePaused":true}}}`
+const autoMaterializePausedFalseBody = `{"data":{"instance":{"autoMaterializePaused":false}}}`
+
 const runQueueConfigBody = `{"data":{"instance":{"runQueueConfig":{"maxConcurrentRuns":10}}}}`
 const runQueueConfigNullBody = `{"data":{"instance":{"runQueueConfig":null}}}`
 
@@ -93,6 +96,9 @@ func concurrencyLimitsServer(t *testing.T, limitsBody, queueBody string) *httpte
 		response := limitsBody
 		if strings.Contains(string(requestBody), "runQueueConfig") {
 			response = queueBody
+		}
+		if strings.Contains(string(requestBody), "autoMaterializePaused") {
+			response = autoMaterializePausedTrueBody
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)

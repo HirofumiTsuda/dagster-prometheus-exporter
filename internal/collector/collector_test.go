@@ -29,10 +29,10 @@ func TestDagsterCollectorDescribeAndCollect(t *testing.T) {
 	// agentsDesc, agentLastHeartbeatDesc, assetStaleStatusDesc, assetLastMaterializationStatusDesc,
 	// assetLastMaterializationTimestampDesc, assetCheckStatusDesc, backfillsDesc, backfillOldestActiveDesc, assetMetadataValueDesc, assetMetadataTimestampDesc, opPoolActiveSlotsDesc,
 	// opPoolAssignedStepsDesc, opPoolPendingStepsDesc, opPoolLimitDesc,
-	// runQueueMaxConcurrentRunsDesc,
+	// runQueueMaxConcurrentRunsDesc, autoMaterializePausedDesc,
 	// jobTagsDesc, jobAutomationDesc, plus one each from completedRunsCounter,
 	// scrapeErrorsCounter and graphQLRequestDuration.
-	assert.Equal(t, 38, descCount)
+	assert.Equal(t, 39, descCount)
 
 	c.RecordScrapeResult("active_runs", 10*time.Millisecond, nil)
 

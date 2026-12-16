@@ -213,6 +213,25 @@ Dagster uses `maxConcurrentRuns: -1` for "no limit"; the exporter reports that s
 
 Absent when Dagster reports `instance.runQueueConfig` as `null` — for example when the instance has no queued run coordinator — instead of exporting a misleading `0`. Read by the `op_pool_concurrency` collector, which already reads concurrency data from `instance`; there is no separate collector or `<NAME>_ENABLED` switch for it.
 
+## `dagster_auto_materialize_paused` (Gauge)
+
+No labels.
+
+`1` when automation is paused for the whole instance, `0` when it is not. It is the value of `instance.autoMaterializePaused`, the switch behind the pause control in the Dagster UI.
+
+A fresh Dagster instance starts **paused**, so this reads `1` on an instance that has never used automation. An alert on `dagster_auto_materialize_paused == 1` would fire for everyone who does not use it. It is meant for an instance that does use automation and should notice that someone paused it:
+
+```promql
+# only meaningful where automation is in use
+dagster_auto_materialize_paused == 1
+```
+
+The chart has no alert for it, for that reason.
+
+Absent until the first successful read. A failed read keeps the last value, as for the other series of this collector, and does not affect them. Read by the `op_pool_concurrency` collector in its own request, so there is no separate collector or `<NAME>_ENABLED` switch for it.
+
+Checked on a live Dagster 1.13.15: the value was `true` on a new instance, and flipping it with the `setAutoMaterializePaused` mutation in both directions changed the gauge within one scrape. The field is a non-null Boolean in the source of 1.9.13, 1.10.21, 1.11.16, 1.12.22 and 1.13.15 (read, not run, on the older ones). Not checked: what the pause covers (declarative automation, the older auto-materialize sensors, or both).
+
 ## `dagster_schedule_status` (Gauge)
 
 Labels: `schedule_name`, `location`, `status`
