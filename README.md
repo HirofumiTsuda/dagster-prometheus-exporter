@@ -387,21 +387,13 @@ Not sure how to monitor something, or missing a metric? [Start a discussion](htt
 
 ## Roadmap
 
-- [x] Active runs
-- [x] Completed runs (seeded for idle jobs, pruned for removed jobs)
-- [x] Per-code-location labeling
-- [x] Latest run status
-- [x] Latest completed run duration
-- [x] Running duration (longest-running active run per job)
-- [x] Exporter self-health metrics (scrape duration/errors)
-- [x] Exporter build info metric
-- [x] Code location load error visibility
-- [x] Run queue concurrency-key backlog
-- [x] Schedule tick status
-- [x] Sensor tick status
-- [x] Asset materialization metrics ([#56](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/issues/56))
-- [x] Published container image / tagged release
-- [x] Helm chart for Kubernetes deployment
+The plan is the open issues, ordered by a label on each one:
+
+- [Next: `priority/high`](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/issues?q=is%3Aissue+is%3Aopen+label%3Apriority%2Fhigh)
+- [After that: `priority/medium`](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/issues?q=is%3Aissue+is%3Aopen+label%3Apriority%2Fmedium)
+- [Backlog: `priority/low`](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/issues?q=is%3Aissue+is%3Aopen+label%3Apriority%2Flow), which is ideas that nobody is waiting for yet, or that need a decision first.
+
+A label moves when the order changes, so this list is always current. What is already done is in the [release notes](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/releases). A request or an idea goes to [Discussions](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/discussions) or a new issue.
 
 ## License
 
