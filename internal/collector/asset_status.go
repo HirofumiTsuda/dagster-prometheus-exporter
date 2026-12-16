@@ -162,3 +162,39 @@ func reflectAssetStatus(c *DagsterCollector, ch chan<- prometheus.Metric) {
 		}
 	}
 }
+
+// assetStatusDescs holds the metric descriptors that asset_status.go exports.
+type assetStatusDescs struct {
+	assetStaleStatusDesc                  *prometheus.Desc
+	assetLastMaterializationStatusDesc    *prometheus.Desc
+	assetLastMaterializationTimestampDesc *prometheus.Desc
+}
+
+func newAssetStatusDescs() assetStatusDescs {
+	return assetStatusDescs{
+		assetStaleStatusDesc: prometheus.NewDesc(
+			"dagster_asset_stale_status",
+			"Whether an asset's data is missing, stale, or fresh (value is always 1; status is carried in the status label, one of missing/stale/fresh). Absent for an asset Dagster reports no computable stale status for, and for a partitioned asset (Dagster only computes it per partition)",
+			[]string{"asset_key", "status"},
+			nil,
+		),
+		assetLastMaterializationStatusDesc: prometheus.NewDesc(
+			"dagster_asset_last_materialization_status",
+			"Status of an asset's most recent materializing run (value is always 1; status is carried in the status label). Absent for an asset that has never had a run — unlike stale status, this is derived from the run itself rather than assetMaterializations, so a run that fails before producing a materialization still shows up here (see docs/metrics.md)",
+			[]string{"asset_key", "status"},
+			nil,
+		),
+		assetLastMaterializationTimestampDesc: prometheus.NewDesc(
+			"dagster_asset_last_materialization_timestamp_seconds",
+			"Unix timestamp (endTime) of an asset's most recent materializing run, regardless of whether it succeeded. Absent for an asset that has never had a run -- the same run this comes from also drives the last-materialization status metric. Exported as a timestamp rather than an age so staleness is computed at query time (time() - metric), not frozen at scrape time",
+			[]string{"asset_key"},
+			nil,
+		),
+	}
+}
+
+func (d assetStatusDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.assetStaleStatusDesc
+	ch <- d.assetLastMaterializationStatusDesc
+	ch <- d.assetLastMaterializationTimestampDesc
+}

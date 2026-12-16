@@ -92,3 +92,39 @@ func reflectSensorTickStatus(c *DagsterCollector, ch chan<- prometheus.Metric) {
 		)
 	}
 }
+
+// sensorsDescs holds the metric descriptors that sensors.go exports.
+type sensorsDescs struct {
+	sensorStatusDesc        *prometheus.Desc
+	sensorTickStatusDesc    *prometheus.Desc
+	sensorTickTimestampDesc *prometheus.Desc
+}
+
+func newSensorsDescs() sensorsDescs {
+	return sensorsDescs{
+		sensorStatusDesc: prometheus.NewDesc(
+			"dagster_sensor_status",
+			"Whether a sensor is currently turned on (value is always 1; status is carried in the status label, one of running/stopped)",
+			[]string{"sensor_name", "location", "status"},
+			nil,
+		),
+		sensorTickStatusDesc: prometheus.NewDesc(
+			"dagster_sensor_last_tick_status",
+			"Status of a sensor's most recent tick (value is always 1; status is carried in the status label, one of started/skipped/success/failure)",
+			[]string{"sensor_name", "location", "status"},
+			nil,
+		),
+		sensorTickTimestampDesc: prometheus.NewDesc(
+			"dagster_sensor_last_tick_timestamp_seconds",
+			"Unix timestamp of a sensor's most recent tick. Exported as a timestamp rather than an age so staleness is computed at query time (time() - metric), not frozen at scrape time",
+			[]string{"sensor_name", "location"},
+			nil,
+		),
+	}
+}
+
+func (d sensorsDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.sensorStatusDesc
+	ch <- d.sensorTickStatusDesc
+	ch <- d.sensorTickTimestampDesc
+}

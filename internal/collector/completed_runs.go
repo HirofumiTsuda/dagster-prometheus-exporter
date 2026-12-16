@@ -267,3 +267,56 @@ func pruneCompletedRunsCounter(c *DagsterCollector, retained map[JobKey]struct{}
 		delete(c.trackedCompletedRunKeys, key)
 	}
 }
+
+// completedRunsDescs holds the metric descriptors that completed_runs.go exports.
+type completedRunsDescs struct {
+	completedRunsCounter     *prometheus.CounterVec
+	lastRunStatusDesc        *prometheus.Desc
+	lastRunDurationDesc      *prometheus.Desc
+	lastRunEndTimestampDesc  *prometheus.Desc
+	lastSuccessTimestampDesc *prometheus.Desc
+}
+
+func newCompletedRunsDescs() completedRunsDescs {
+	return completedRunsDescs{
+		completedRunsCounter: prometheus.NewCounterVec(
+			prometheus.CounterOpts{
+				Name: "dagster_completed_runs_total",
+				Help: "Total number of Dagster runs by status and job name",
+			},
+			[]string{"job_name", "location", "status"},
+		),
+		lastRunStatusDesc: prometheus.NewDesc(
+			"dagster_last_run_info",
+			"Status of the most recently completed run for a job (value is always 1; status is carried in the status label)",
+			[]string{"job_name", "location", "status"},
+			nil,
+		),
+		lastRunDurationDesc: prometheus.NewDesc(
+			"dagster_last_run_duration_seconds",
+			"Duration of the most recently completed run for a job (endTime - creationTime)",
+			[]string{"job_name", "location", "status"},
+			nil,
+		),
+		lastRunEndTimestampDesc: prometheus.NewDesc(
+			"dagster_last_run_end_timestamp_seconds",
+			"Unix timestamp (endTime) of the most recently completed run for a job, the same run as dagster_last_run_info. Exported as a timestamp rather than an age so staleness is computed at query time (time() - metric), not frozen at scrape time",
+			[]string{"job_name", "location", "status"},
+			nil,
+		),
+		lastSuccessTimestampDesc: prometheus.NewDesc(
+			"dagster_last_success_timestamp_seconds",
+			"Unix timestamp (endTime) of a job's most recent successful run, regardless of what ran after it. Absent until the exporter has seen one (see docs/metrics.md). Exported as a timestamp rather than an age so staleness is computed at query time (time() - metric), not frozen at scrape time",
+			[]string{"job_name", "location"},
+			nil,
+		),
+	}
+}
+
+func (d completedRunsDescs) describe(ch chan<- *prometheus.Desc) {
+	d.completedRunsCounter.Describe(ch)
+	ch <- d.lastRunStatusDesc
+	ch <- d.lastRunDurationDesc
+	ch <- d.lastRunEndTimestampDesc
+	ch <- d.lastSuccessTimestampDesc
+}

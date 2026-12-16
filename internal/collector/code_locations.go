@@ -80,3 +80,23 @@ func reflectCodeLocationStatus(c *DagsterCollector, ch chan<- prometheus.Metric)
 		)
 	}
 }
+
+// codeLocationsDescs holds the metric descriptors that code_locations.go exports.
+type codeLocationsDescs struct {
+	codeLocationLoadErrorDesc *prometheus.Desc
+}
+
+func newCodeLocationsDescs() codeLocationsDescs {
+	return codeLocationsDescs{
+		codeLocationLoadErrorDesc: prometheus.NewDesc(
+			"dagster_code_location_load_error",
+			"Whether the code location most recently failed to load (1) or loaded successfully (0)",
+			[]string{"location"},
+			nil,
+		),
+	}
+}
+
+func (d codeLocationsDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.codeLocationLoadErrorDesc
+}

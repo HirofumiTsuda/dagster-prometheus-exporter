@@ -214,3 +214,63 @@ func reflectAutoMaterializePaused(c *DagsterCollector, ch chan<- prometheus.Metr
 		value,
 	)
 }
+
+// opPoolDescs holds the metric descriptors that op_pool_concurrency.go exports.
+type opPoolDescs struct {
+	opPoolActiveSlotsDesc         *prometheus.Desc
+	opPoolAssignedStepsDesc       *prometheus.Desc
+	opPoolPendingStepsDesc        *prometheus.Desc
+	opPoolLimitDesc               *prometheus.Desc
+	runQueueMaxConcurrentRunsDesc *prometheus.Desc
+	autoMaterializePausedDesc     *prometheus.Desc
+}
+
+func newOpPoolDescs() opPoolDescs {
+	return opPoolDescs{
+		opPoolActiveSlotsDesc: prometheus.NewDesc(
+			"dagster_op_pool_concurrency_active_slots",
+			"Number of slots currently claimed (steps actively running) against an op/step concurrency pool, per pool",
+			[]string{"pool"},
+			nil,
+		),
+		opPoolAssignedStepsDesc: prometheus.NewDesc(
+			"dagster_op_pool_concurrency_assigned_steps",
+			"Number of steps assigned a slot against an op/step concurrency pool but not yet running, per pool",
+			[]string{"pool"},
+			nil,
+		),
+		opPoolPendingStepsDesc: prometheus.NewDesc(
+			"dagster_op_pool_concurrency_pending_steps",
+			"Number of steps waiting for a slot against an op/step concurrency pool, not yet assigned one, per pool",
+			[]string{"pool"},
+			nil,
+		),
+		opPoolLimitDesc: prometheus.NewDesc(
+			"dagster_op_pool_concurrency_limit",
+			"Effective concurrency limit (number of slots) configured for an op/step concurrency pool, per pool. Absent for a pool Dagster reports no limit for (see docs/metrics.md)",
+			[]string{"pool", "using_default_limit"},
+			nil,
+		),
+		runQueueMaxConcurrentRunsDesc: prometheus.NewDesc(
+			"dagster_run_queue_max_concurrent_runs",
+			"Maximum number of runs the queued run coordinator may execute at once. Absent when Dagster reports no run queue config",
+			nil,
+			nil,
+		),
+		autoMaterializePausedDesc: prometheus.NewDesc(
+			"dagster_auto_materialize_paused",
+			"Whether automation is paused for the whole instance (1) or not (0), from instance.autoMaterializePaused. Dagster starts a new instance paused, so 1 is normal when no asset uses automation",
+			nil,
+			nil,
+		),
+	}
+}
+
+func (d opPoolDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.opPoolActiveSlotsDesc
+	ch <- d.opPoolAssignedStepsDesc
+	ch <- d.opPoolPendingStepsDesc
+	ch <- d.opPoolLimitDesc
+	ch <- d.runQueueMaxConcurrentRunsDesc
+	ch <- d.autoMaterializePausedDesc
+}

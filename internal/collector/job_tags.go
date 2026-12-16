@@ -68,3 +68,18 @@ func reflectJobTags(c *DagsterCollector, ch chan<- prometheus.Metric) {
 		)
 	}
 }
+
+// jobTagsDescs holds the metric descriptors that job_tags.go exports.
+type jobTagsDescs struct {
+	jobTagsDesc *prometheus.Desc
+}
+
+func newJobTagsDescs() jobTagsDescs {
+	return jobTagsDescs{
+		jobTagsDesc: newJobTagsDesc(nil),
+	}
+}
+
+func (d jobTagsDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.jobTagsDesc
+}

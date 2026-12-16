@@ -118,3 +118,31 @@ func reflectDaemonHealth(c *DagsterCollector, ch chan<- prometheus.Metric) {
 		}
 	}
 }
+
+// daemonHealthDescs holds the metric descriptors that daemon_health.go exports.
+type daemonHealthDescs struct {
+	daemonHealthyDesc       *prometheus.Desc
+	daemonLastHeartbeatDesc *prometheus.Desc
+}
+
+func newDaemonHealthDescs() daemonHealthDescs {
+	return daemonHealthDescs{
+		daemonHealthyDesc: prometheus.NewDesc(
+			"dagster_daemon_healthy",
+			"Whether a Dagster daemon is currently healthy (1) or not (0). required=false means the instance isn't configured to run it, so it being unhealthy is expected rather than an incident",
+			[]string{"daemon_type", "required"},
+			nil,
+		),
+		daemonLastHeartbeatDesc: prometheus.NewDesc(
+			"dagster_daemon_last_heartbeat_timestamp_seconds",
+			"Unix timestamp of a daemon's most recent heartbeat. Absent for a daemon that has never reported one. Exported as a timestamp rather than an age so staleness is computed at query time (time() - metric), not frozen at scrape time",
+			[]string{"daemon_type"},
+			nil,
+		),
+	}
+}
+
+func (d daemonHealthDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.daemonHealthyDesc
+	ch <- d.daemonLastHeartbeatDesc
+}

@@ -84,3 +84,23 @@ func reflectAssetChecks(c *DagsterCollector, ch chan<- prometheus.Metric) {
 		)
 	}
 }
+
+// assetChecksDescs holds the metric descriptors that asset_checks.go exports.
+type assetChecksDescs struct {
+	assetCheckStatusDesc *prometheus.Desc
+}
+
+func newAssetChecksDescs() assetChecksDescs {
+	return assetChecksDescs{
+		assetCheckStatusDesc: prometheus.NewDesc(
+			"dagster_asset_check_status",
+			"Outcome of an asset check's latest execution for the asset's latest materialization (value is always 1; status is one of succeeded/failed/execution_failed/in_progress/skipped, severity one of error/warn, empty when the check could not run). failed means the check ran and the data is bad; execution_failed means it could not run. Absent for a check that has not run yet",
+			[]string{"asset_key", "check_name", "status", "severity"},
+			nil,
+		),
+	}
+}
+
+func (d assetChecksDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.assetCheckStatusDesc
+}
