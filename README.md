@@ -15,7 +15,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/HirofumiTsuda/dagster-prometheus-exporter.svg)](https://pkg.go.dev/github.com/HirofumiTsuda/dagster-prometheus-exporter)
 [![License: MIT](https://img.shields.io/github/license/HirofumiTsuda/dagster-prometheus-exporter)](LICENSE)
 
-See Dagster's run queue, failing jobs, daemons, schedules and sensors in Prometheus, and alert on them. It polls Dagster's GraphQL API, so your pipelines need no change, and a Grafana dashboard and alert rules come with it (the rules in the Helm chart).
+See Dagster's run queue, failing jobs, daemons, schedules and sensors in Prometheus, and alert on them. It polls Dagster's GraphQL API, so your pipelines need no change, and a Grafana dashboard and [alert rules](#alerts-without-the-prometheus-operator) come with it.
 
 It exposes run counts, statuses and durations, schedule and sensor state, asset staleness and materialization status, run-queue backlog, op pool concurrency, and code-location load errors as Prometheus metrics. It can also export the numbers an asset records, so a run that succeeds with bad results can alert too: a table that loaded 0 rows, a model whose accuracy dropped, an LLM asset that used far more tokens than usual. It works with both OSS Dagster and [Dagster+](#dagster) (with an API token). A daily check runs it against Dagster 1.9.13 up to the newest release ([Compatibility](#compatibility)).
 
@@ -43,6 +43,7 @@ The chart ships 16 rules like it, off until you set `alerts.enabled`. See [`valu
 - [Metrics](#metrics)
 - [Endpoints](#endpoints)
 - [Usage](#usage)
+- [Alerts without the Prometheus Operator](#alerts-without-the-prometheus-operator)
 - [Local development](#local-development)
 - [Roadmap](#roadmap)
 - [License](#license)
@@ -358,6 +359,22 @@ All configuration is via environment variables (see `internal/config/config.go`)
 | `LOG_LEVEL` | `info` | `info` or `debug`. `debug` logs one line per GraphQL call with the operation name, duration and response size (and the number of asset keys for `GetAssetsLatestInfo`), e.g. `debug: graphql GetAssetsLatestInfo took 12.3s, response 277921 bytes, 3000 asset keys`. Asset names, queries and responses are never logged, so the output is safe to share when reporting a slow scrape. |
 | `RUNS_PAGE_SIZE` | `500` | Max runs requested per GraphQL call; larger result sets are paged through via cursor. |
 | `RUNS_UPDATED_AFTER_SAFETY_MARGIN_MINUTES` | `5` | Overlap subtracted from the incremental fetch watermark, to tolerate runs whose DB commit lands slightly after their `updateTime`. |
+
+## Alerts without the Prometheus Operator
+
+Copy [the standalone default rules](docs/prometheus-rules.yml) to your Prometheus
+server and add the file to your existing `prometheus.yml`:
+
+```yaml
+rule_files:
+  - /etc/prometheus/dagster-prometheus-exporter-rules.yml
+```
+
+Check the copied file with `promtool check rules /etc/prometheus/dagster-prometheus-exporter-rules.yml`,
+then reload Prometheus. These rules assume the exporter is already scraped; review
+their thresholds and labels for your deployment. This file matches what the chart
+renders when you set `alerts.enabled=true` without other overrides. Opt-in rules
+are not included.
 
 ## Local development
 

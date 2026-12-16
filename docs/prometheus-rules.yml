@@ -1,0 +1,129 @@
+groups:
+  - name: dagster-prometheus-exporter
+    rules:
+      - alert: DagsterAssetMaterializationFailed
+        expr: "dagster_asset_last_materialization_status{status=\"failure\"} == 1"
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          description: The most recent materializing run for asset {{ $labels.asset_key }} failed.
+          summary: Dagster asset {{ $labels.asset_key }} failed to materialize
+      - alert: DagsterAssetStale
+        expr: "dagster_asset_stale_status{status=\"stale\"} == 1"
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          description: Asset {{ $labels.asset_key }} hasn't been rematerialized since an upstream
+            dependency changed, based on Dagster's own code_version comparison (not elapsed
+            time).
+          summary: Dagster asset {{ $labels.asset_key }} is stale relative to its upstream
+      - alert: DagsterCodeLocationLoadError
+        expr: "dagster_code_location_load_error == 1"
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          description: Code location {{ $labels.location }} has been failing to load for over
+            10 minutes -- jobs, schedules, and sensors defined there can't run. Check the webserver/daemon
+            logs for the load error.
+          summary: Dagster code location {{ $labels.location }} failed to load
+      - alert: DagsterDaemonHeartbeatStale
+        expr: "time() - dagster_daemon_last_heartbeat_timestamp_seconds > 120"
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          description: The {{ $labels.daemon_type }} daemon hasn't reported a heartbeat in over
+            2 minutes ({{ $value | humanizeDuration }} since the last one). Schedules, sensors,
+            and queued runs may be stalled.
+          summary: Dagster daemon {{ $labels.daemon_type }} heartbeat is stale
+      - alert: DagsterExporterDown
+        expr: "absent(dagster_exporter_build_info)"
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          description: No dagster_exporter_build_info series has been scraped for over 5 minutes.
+            The exporter is down or Prometheus cannot reach it, so every other Dagster alert
+            is blind until it is back.
+          summary: dagster-prometheus-exporter is not reporting
+      - alert: DagsterExporterScrapeFailing
+        expr: "dagster_exporter_last_scrape_success == 0"
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          description: The {{ $labels.collector }} collector has been failing to scrape Dagster's
+            GraphQL API for over 10 minutes -- other Dagster alerts may be based on stale data
+            until this recovers.
+          summary: dagster-prometheus-exporter collector {{ $labels.collector }} is failing
+      - alert: DagsterJobLastRunFailed
+        expr: "dagster_last_run_info{status=\"failure\"} == 1\nand on (job_name, location)\n(\n  dagster_job_automation_running == 1\n  or time() - dagster_last_run_end_timestamp_seconds{status=\"failure\"} < 86400\n)"
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          description: The most recent completed run of job {{ $labels.job_name }} in code location
+            {{ $labels.location }} failed (its last attempt, if Dagster retried it).
+          summary: Dagster job {{ $labels.job_name }} last run failed
+      - alert: DagsterOpPoolConcurrencyPendingSteps
+        expr: "dagster_op_pool_concurrency_pending_steps > 0"
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          description: Pool {{ $labels.pool }} has had at least one step waiting for a slot
+            for over 15 minutes ({{ $value }} currently pending), suggesting the pool's limit
+            may be undersized for current load.
+          summary: Dagster op/step pool {{ $labels.pool }} has steps stuck pending
+      - alert: DagsterRunQueueConcurrencyKeyBacklog
+        expr: "dagster_run_queue_concurrency_key_backlog > 0"
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          description: Concurrency key {{ $labels.concurrency_key }} has had at least one run
+            queued behind its tag-based limit for over 15 minutes ({{ $value }} currently backlogged),
+            suggesting the limit may be undersized for current load.
+          summary: Dagster concurrency key {{ $labels.concurrency_key }} has a sustained run
+            backlog
+      - alert: DagsterRunStuckInQueue
+        expr: "dagster_active_run_duration_seconds{status=\"queued\"} > 600"
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          description: Job {{ $labels.job_name }} in code location {{ $labels.location }} has
+            had a run sitting queued for {{ $value | humanizeDuration }}.
+          summary: Dagster job {{ $labels.job_name }} has a run stuck in the queue
+      - alert: DagsterScheduleNotSucceeding
+        expr: "dagster_schedule_status{status=\"running\"} == 1\nand on (schedule_name, location)\ndagster_schedule_last_tick_status{status=\"failure\"} == 1"
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          description: Schedule {{ $labels.schedule_name }} in code location {{ $labels.location
+            }} is turned on and its most recent tick failed.
+          summary: Dagster schedule {{ $labels.schedule_name }} is failing
+      - alert: DagsterSensorTickFailing
+        expr: "dagster_sensor_status{status=\"running\"} == 1\nand on (sensor_name, location)\ndagster_sensor_last_tick_status{status=\"failure\"} == 1"
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          description: Sensor {{ $labels.sensor_name }} in code location {{ $labels.location
+            }} is turned on and its most recent tick raised an error (this excludes the common
+            "skipped" outcome).
+          summary: Dagster sensor {{ $labels.sensor_name }} is failing
+      - alert: DagsterSensorTickStale
+        expr: "(time() - dagster_sensor_last_tick_timestamp_seconds > 300)\nand on (sensor_name, location)\ndagster_sensor_status{status=\"running\"} == 1"
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          description: Sensor {{ $labels.sensor_name }} in code location {{ $labels.location
+            }} is turned on but hasn't ticked in {{ $value | humanizeDuration }}, suggesting
+            a stalled evaluation loop.
+          summary: Dagster sensor {{ $labels.sensor_name }} stopped ticking
