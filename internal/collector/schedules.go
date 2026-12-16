@@ -101,3 +101,39 @@ func reflectScheduleTickStatus(c *DagsterCollector, ch chan<- prometheus.Metric)
 		)
 	}
 }
+
+// schedulesDescs holds the metric descriptors that schedules.go exports.
+type schedulesDescs struct {
+	scheduleStatusDesc        *prometheus.Desc
+	scheduleTickStatusDesc    *prometheus.Desc
+	scheduleTickTimestampDesc *prometheus.Desc
+}
+
+func newSchedulesDescs() schedulesDescs {
+	return schedulesDescs{
+		scheduleStatusDesc: prometheus.NewDesc(
+			"dagster_schedule_status",
+			"Whether a schedule is currently turned on (value is always 1; status is carried in the status label, one of running/stopped)",
+			[]string{"schedule_name", "location", "status"},
+			nil,
+		),
+		scheduleTickStatusDesc: prometheus.NewDesc(
+			"dagster_schedule_last_tick_status",
+			"Status of a schedule's most recent tick (value is always 1; status is carried in the status label, one of started/skipped/success/failure)",
+			[]string{"schedule_name", "location", "status"},
+			nil,
+		),
+		scheduleTickTimestampDesc: prometheus.NewDesc(
+			"dagster_schedule_last_tick_timestamp_seconds",
+			"Unix timestamp of a schedule's most recent tick. Exported as a timestamp rather than an age so staleness is computed at query time (time() - metric), not frozen at scrape time",
+			[]string{"schedule_name", "location"},
+			nil,
+		),
+	}
+}
+
+func (d schedulesDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.scheduleStatusDesc
+	ch <- d.scheduleTickStatusDesc
+	ch <- d.scheduleTickTimestampDesc
+}

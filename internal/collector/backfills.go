@@ -111,3 +111,31 @@ func reflectBackfills(c *DagsterCollector, ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(c.backfillOldestActiveDesc, prometheus.GaugeValue, *c.backfills.oldestActive)
 	}
 }
+
+// backfillsDescs holds the metric descriptors that backfills.go exports.
+type backfillsDescs struct {
+	backfillsDesc            *prometheus.Desc
+	backfillOldestActiveDesc *prometheus.Desc
+}
+
+func newBackfillsDescs() backfillsDescs {
+	return backfillsDescs{
+		backfillsDesc: prometheus.NewDesc(
+			"dagster_backfills",
+			"Number of backfills in each status among the most recent ones Dagster returns (status is the lowercased BulkActionStatus). Every known status is always present once the backfills have been read, so a status > 0 can alert. active means REQUESTED, CANCELING or FAILING; REQUESTED covers a backfill whose runs are executing",
+			[]string{"status"},
+			nil,
+		),
+		backfillOldestActiveDesc: prometheus.NewDesc(
+			"dagster_backfill_oldest_active_timestamp_seconds",
+			"Unix timestamp at which the oldest backfill that is still active (REQUESTED, CANCELING or FAILING) was created. Absent while no backfill is active. Exported as a timestamp rather than an age so it is computed at query time (time() - metric), not frozen at scrape time",
+			nil,
+			nil,
+		),
+	}
+}
+
+func (d backfillsDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.backfillsDesc
+	ch <- d.backfillOldestActiveDesc
+}

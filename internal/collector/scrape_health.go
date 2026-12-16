@@ -84,3 +84,40 @@ func reflectScrapeHealth(c *DagsterCollector, ch chan<- prometheus.Metric) {
 		)
 	}
 }
+
+// scrapeHealthDescs holds the metric descriptors that scrape_health.go exports.
+type scrapeHealthDescs struct {
+	scrapeDurationDesc    *prometheus.Desc
+	lastScrapeSuccessDesc *prometheus.Desc
+	scrapeErrorsCounter   *prometheus.CounterVec
+}
+
+func newScrapeHealthDescs() scrapeHealthDescs {
+	return scrapeHealthDescs{
+		scrapeDurationDesc: prometheus.NewDesc(
+			"dagster_exporter_scrape_duration_seconds",
+			"Duration of the most recent scrape, per collector",
+			[]string{"collector"},
+			nil,
+		),
+		lastScrapeSuccessDesc: prometheus.NewDesc(
+			"dagster_exporter_last_scrape_success",
+			"Whether the most recent scrape succeeded (1) or failed (0), per collector",
+			[]string{"collector"},
+			nil,
+		),
+		scrapeErrorsCounter: prometheus.NewCounterVec(
+			prometheus.CounterOpts{
+				Name: "dagster_exporter_scrape_errors_total",
+				Help: "Total number of failed scrapes, per collector",
+			},
+			[]string{"collector"},
+		),
+	}
+}
+
+func (d scrapeHealthDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.scrapeDurationDesc
+	ch <- d.lastScrapeSuccessDesc
+	d.scrapeErrorsCounter.Describe(ch)
+}

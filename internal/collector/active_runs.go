@@ -155,3 +155,31 @@ func reflectActiveRuns(c *DagsterCollector, ch chan<- prometheus.Metric) {
 		)
 	}
 }
+
+// activeRunsDescs holds the metric descriptors that active_runs.go exports.
+type activeRunsDescs struct {
+	activeRunsDesc        *prometheus.Desc
+	activeRunDurationDesc *prometheus.Desc
+}
+
+func newActiveRunsDescs() activeRunsDescs {
+	return activeRunsDescs{
+		activeRunsDesc: prometheus.NewDesc(
+			"dagster_active_runs",
+			"Number of active runs with each status in Dagster",
+			[]string{"job_name", "location", "status"},
+			nil,
+		),
+		activeRunDurationDesc: prometheus.NewDesc(
+			"dagster_active_run_duration_seconds",
+			"Elapsed time (now - updateTime) of the longest-waiting/longest-running active run per job and status; 0 if there are no active runs in that group",
+			[]string{"job_name", "location", "status"},
+			nil,
+		),
+	}
+}
+
+func (d activeRunsDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.activeRunsDesc
+	ch <- d.activeRunDurationDesc
+}

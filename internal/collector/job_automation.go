@@ -53,3 +53,23 @@ func reflectJobAutomation(c *DagsterCollector, ch chan<- prometheus.Metric) {
 		)
 	}
 }
+
+// jobAutomationDescs holds the metric descriptors that job_automation.go exports.
+type jobAutomationDescs struct {
+	jobAutomationDesc *prometheus.Desc
+}
+
+func newJobAutomationDescs() jobAutomationDescs {
+	return jobAutomationDescs{
+		jobAutomationDesc: prometheus.NewDesc(
+			"dagster_job_automation_running",
+			"Whether a schedule or sensor that is turned on launches the job (1) or not (0). A job that is only launched some other way, such as by hand or through the API, reads 0",
+			[]string{"job_name", "location"},
+			nil,
+		),
+	}
+}
+
+func (d jobAutomationDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.jobAutomationDesc
+}

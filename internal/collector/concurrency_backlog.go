@@ -45,3 +45,23 @@ func reflectConcurrencyKeyBacklog(c *DagsterCollector, ch chan<- prometheus.Metr
 		)
 	}
 }
+
+// concurrencyBacklogDescs holds the metric descriptors that concurrency_backlog.go exports.
+type concurrencyBacklogDescs struct {
+	concurrencyKeyBacklogDesc *prometheus.Desc
+}
+
+func newConcurrencyBacklogDescs() concurrencyBacklogDescs {
+	return concurrencyBacklogDescs{
+		concurrencyKeyBacklogDesc: prometheus.NewDesc(
+			"dagster_run_queue_concurrency_key_backlog",
+			"Number of runs currently QUEUED because of a tag-based run-queue concurrency limit, per concurrency_key",
+			[]string{"concurrency_key"},
+			nil,
+		),
+	}
+}
+
+func (d concurrencyBacklogDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.concurrencyKeyBacklogDesc
+}

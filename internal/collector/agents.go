@@ -87,3 +87,31 @@ func reflectAgents(c *DagsterCollector, ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(c.agentLastHeartbeatDesc, prometheus.GaugeValue, *c.agents.newestHeartbeat)
 	}
 }
+
+// agentsDescs holds the metric descriptors that agents.go exports.
+type agentsDescs struct {
+	agentsDesc             *prometheus.Desc
+	agentLastHeartbeatDesc *prometheus.Desc
+}
+
+func newAgentsDescs() agentsDescs {
+	return agentsDescs{
+		agentsDesc: prometheus.NewDesc(
+			"dagster_agents",
+			"Number of Dagster+ agents by status (running or not_running). Both statuses are always present once the agents have been read, so running == 0 can alert even when no agent is registered. Only exported when DAGSTER_CLOUD_API_TOKEN is set",
+			[]string{"status"},
+			nil,
+		),
+		agentLastHeartbeatDesc: prometheus.NewDesc(
+			"dagster_agent_last_heartbeat_timestamp_seconds",
+			"Unix timestamp of the most recent heartbeat of any Dagster+ agent. Absent when no agent has reported one. Exported as a timestamp rather than an age so staleness is computed at query time (time() - metric), not frozen at scrape time",
+			nil,
+			nil,
+		),
+	}
+}
+
+func (d agentsDescs) describe(ch chan<- *prometheus.Desc) {
+	ch <- d.agentsDesc
+	ch <- d.agentLastHeartbeatDesc
+}
