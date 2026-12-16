@@ -44,6 +44,7 @@ The chart ships 16 rules like it, off until you set `alerts.enabled`. See [`valu
 - [Endpoints](#endpoints)
 - [Usage](#usage)
 - [Alerts without the Prometheus Operator](#alerts-without-the-prometheus-operator)
+- [Questions and ideas](#questions-and-ideas)
 - [Local development](#local-development)
 - [Roadmap](#roadmap)
 - [License](#license)
@@ -375,6 +376,10 @@ then reload Prometheus. These rules assume the exporter is already scraped; revi
 their thresholds and labels for your deployment. This file matches what the chart
 renders when you set `alerts.enabled=true` without other overrides. Opt-in rules
 are not included.
+
+## Questions and ideas
+
+Not sure how to monitor something, or missing a metric? [Start a discussion](https://github.com/HirofumiTsuda/dagster-prometheus-exporter/discussions). You do not need a metric name or a design. Say what you want to see and what you tried.
 
 ## Local development
 
