@@ -89,4 +89,7 @@ notes, and wait for Helm Publish.
   `curl https://artifacthub.io/api/v1/packages/helm/dagster-prometheus-exporter/dagster-prometheus-exporter`.
 - Reply on issues that were waiting for the release, and tell contributors
   their change shipped.
-- Record the release in the maintainer's working notes.
+- Record the release in the maintainer's working notes, with two lines of
+  looking back: what went wrong or was redone, and what to change in this
+  skill or in how the notes are drafted. Change the skill when the answer is
+  a step.
