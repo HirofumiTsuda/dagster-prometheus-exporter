@@ -133,10 +133,23 @@ func newDagsterCache(ctx context.Context, cacheTTL time.Duration) *ttlcache.Cach
 	return cache
 }
 
-func NewDagsterCollector(ctx context.Context, dagsterGraphQLEndpoint string, dagsterCloudAPIToken string, lookbackWindow time.Duration, cacheTTL time.Duration, runsPageSize int, runsUpdatedAfterSafetyMargin time.Duration) *DagsterCollector {
-	cache := newDagsterCache(ctx, cacheTTL)
+// Options is what a DagsterCollector is built from. They are named, not
+// positional, because LookbackWindow and CacheTTL are both a time.Duration:
+// swapped, the code compiles and completed runs are counted twice or missed
+// (#294).
+type Options struct {
+	Endpoint                     string
+	Token                        string
+	LookbackWindow               time.Duration
+	CacheTTL                     time.Duration
+	RunsPageSize                 int
+	RunsUpdatedAfterSafetyMargin time.Duration
+}
+
+func NewDagsterCollector(ctx context.Context, opts Options) *DagsterCollector {
+	cache := newDagsterCache(ctx, opts.CacheTTL)
 	return &DagsterCollector{
-		client: dagsterClient{endpoint: dagsterGraphQLEndpoint, token: dagsterCloudAPIToken},
+		client: dagsterClient{endpoint: opts.Endpoint, token: opts.Token},
 		activeRunsDesc: prometheus.NewDesc(
 			"dagster_active_runs",
 			"Number of active runs with each status in Dagster",
@@ -363,15 +376,15 @@ func NewDagsterCollector(ctx context.Context, dagsterGraphQLEndpoint string, dag
 			nil,
 		),
 		processedRuns:                cache,
-		lookbackWindow:               lookbackWindow,
+		lookbackWindow:               opts.LookbackWindow,
 		jobAbsenceStreak:             make(map[JobKey]int),
 		lastRunStatus:                make(map[JobKey]lastRunEntry),
 		lastSuccessTime:              make(map[JobKey]float64),
 		seededJobs:                   make(map[JobKey]struct{}),
 		seedSkippedJobs:              make(map[JobKey]struct{}),
 		trackedCompletedRunKeys:      make(map[JobKey]struct{}),
-		runsPageSize:                 runsPageSize,
-		runsUpdatedAfterSafetyMargin: runsUpdatedAfterSafetyMargin,
+		runsPageSize:                 opts.RunsPageSize,
+		runsUpdatedAfterSafetyMargin: opts.RunsUpdatedAfterSafetyMargin,
 		scrapeResults:                make(map[string]scrapeResult),
 	}
 }

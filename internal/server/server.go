@@ -68,7 +68,14 @@ func RunServer(ctx context.Context, cfg *config.Config) error {
 // newDagsterCollector builds the collector cfg describes, with the
 // self-health series seeded for every collector that will run.
 func newDagsterCollector(ctx context.Context, cfg *config.Config) *collector.DagsterCollector {
-	c := collector.NewDagsterCollector(ctx, cfg.DagsterGraphQLEndpoint, cfg.DagsterCloudAPIToken, cfg.LookbackWindow, cfg.CacheTTL, cfg.RunsPageSize, cfg.RunsUpdatedAfterSafetyMargin)
+	c := collector.NewDagsterCollector(ctx, collector.Options{
+		Endpoint:                     cfg.DagsterGraphQLEndpoint,
+		Token:                        cfg.DagsterCloudAPIToken,
+		LookbackWindow:               cfg.LookbackWindow,
+		CacheTTL:                     cfg.CacheTTL,
+		RunsPageSize:                 cfg.RunsPageSize,
+		RunsUpdatedAfterSafetyMargin: cfg.RunsUpdatedAfterSafetyMargin,
+	})
 	// Only the collectors that will run: one turned off with
 	// <NAME>_ENABLED=false has no self-health series, rather than one that
 	// reports on a scrape that never happens.

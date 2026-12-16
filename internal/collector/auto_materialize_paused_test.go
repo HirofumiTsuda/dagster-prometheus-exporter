@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
@@ -71,7 +70,7 @@ func TestAutoMaterializePausedIsOneWhenPausedAndZeroWhenNot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ts := autoMaterializePausedServer(t, tc.body, 0)
-			c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+			c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 			require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 
 			assert.Equal(t, []float64{tc.want}, reflectedAutoMaterializePaused(t, c))
@@ -80,7 +79,7 @@ func TestAutoMaterializePausedIsOneWhenPausedAndZeroWhenNot(t *testing.T) {
 }
 
 func TestAutoMaterializePausedIsAbsentBeforeTheFirstRead(t *testing.T) {
-	c := NewDagsterCollector(t.Context(), "http://127.0.0.1:0", "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions("http://127.0.0.1:0"))
 
 	assert.Empty(t, reflectedAutoMaterializePaused(t, c),
 		"before a successful read the gauge must be absent, not 0 (not paused)")
@@ -88,7 +87,7 @@ func TestAutoMaterializePausedIsAbsentBeforeTheFirstRead(t *testing.T) {
 
 func TestAutoMaterializePausedFailureKeepsOtherSeriesAndTheLastValue(t *testing.T) {
 	ts := autoMaterializePausedServer(t, autoMaterializePausedTrueBody, 0)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 	require.Equal(t, []float64{1}, reflectedAutoMaterializePaused(t, c))
 
@@ -108,7 +107,7 @@ func TestAutoMaterializePausedFailureKeepsOtherSeriesAndTheLastValue(t *testing.
 
 func TestAutoMaterializePausedFailureOnTheFirstReadLeavesTheGaugeAbsent(t *testing.T) {
 	ts := autoMaterializePausedServer(t, "", http.StatusInternalServerError)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 
 	assert.Contains(t, c.opPoolConcurrency, "db_pool")
@@ -117,7 +116,7 @@ func TestAutoMaterializePausedFailureOnTheFirstReadLeavesTheGaugeAbsent(t *testi
 
 func TestAutoMaterializePausedTurnsOverWhenTheInstanceIsResumed(t *testing.T) {
 	ts := autoMaterializePausedServer(t, autoMaterializePausedTrueBody, 0)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 	require.Equal(t, []float64{1}, reflectedAutoMaterializePaused(t, c))
 

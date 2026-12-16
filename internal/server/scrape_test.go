@@ -35,7 +35,7 @@ func TestScrapeDagsterHonorsContextTimeoutWhenRunningConcurrently(t *testing.T) 
 	defer ts.Close()
 	defer close(unblock)
 
-	c := collector.NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := collector.NewDagsterCollector(t.Context(), testCollectorOptions(ts.URL))
 
 	const ctxTimeout = 50 * time.Millisecond
 	ctx, cancel := context.WithTimeout(t.Context(), ctxTimeout)
@@ -75,7 +75,7 @@ func TestScrapeDagsterRecordsSelfHealthMetrics(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := collector.NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := collector.NewDagsterCollector(t.Context(), testCollectorOptions(ts.URL))
 	scrapeDagster(t.Context(), c)
 
 	ch := make(chan prometheus.Metric, 16)
@@ -113,7 +113,7 @@ func TestRunCollectorScrapesOnItsOwnIntervalUntilCancelled(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := collector.NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := collector.NewDagsterCollector(t.Context(), testCollectorOptions(ts.URL))
 	ctx, cancel := context.WithCancel(t.Context())
 
 	done := make(chan struct{})
@@ -152,7 +152,7 @@ func TestStartScrapeKeepsAFastCollectorRunningWhileASlowOneIsStuck(t *testing.T)
 	defer ts.Close()
 	defer close(unblock)
 
-	c := collector.NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := collector.NewDagsterCollector(t.Context(), testCollectorOptions(ts.URL))
 	schedules := map[string]config.CollectorSchedule{}
 	for _, name := range config.CollectorNames {
 		schedules[name] = config.CollectorSchedule{Interval: time.Hour, Timeout: time.Hour}
@@ -197,7 +197,7 @@ func TestStartScrapeFetchesTheRosterBeforeAnyOtherCollector(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := collector.NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := collector.NewDagsterCollector(t.Context(), testCollectorOptions(ts.URL))
 	schedules := map[string]config.CollectorSchedule{}
 	for _, name := range config.CollectorNames {
 		schedules[name] = config.CollectorSchedule{Interval: time.Hour, Timeout: 5 * time.Second}
@@ -231,7 +231,7 @@ func TestFirstScrapeReportsIdleJobsAsZeroActiveRuns(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := collector.NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := collector.NewDagsterCollector(t.Context(), testCollectorOptions(ts.URL))
 	schedules := map[string]config.CollectorSchedule{}
 	for _, name := range config.CollectorNames {
 		schedules[name] = config.CollectorSchedule{Interval: time.Hour, Timeout: 5 * time.Second}

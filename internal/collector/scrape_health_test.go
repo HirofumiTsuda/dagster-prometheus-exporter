@@ -14,7 +14,7 @@ import (
 )
 
 func TestRecordScrapeResultSuccess(t *testing.T) {
-	c := NewDagsterCollector(t.Context(), "http://example.invalid", "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions("http://example.invalid"))
 
 	c.RecordScrapeResult("active_runs", 250*time.Millisecond, nil)
 
@@ -47,7 +47,7 @@ func TestRecordScrapeResultSuccess(t *testing.T) {
 }
 
 func TestRecordScrapeResultFailureIncrementsErrorCounter(t *testing.T) {
-	c := NewDagsterCollector(t.Context(), "http://example.invalid", "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions("http://example.invalid"))
 
 	c.RecordScrapeResult("definitions_roster", 100*time.Millisecond, errors.New("boom"))
 	c.RecordScrapeResult("definitions_roster", 100*time.Millisecond, errors.New("boom again"))
@@ -64,7 +64,7 @@ func TestRecordScrapeResultFailureIncrementsErrorCounter(t *testing.T) {
 }
 
 func TestSeedScrapeHealthMakesSeriesExistBeforeTheFirstScrape(t *testing.T) {
-	c := NewDagsterCollector(t.Context(), "http://example.invalid", "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions("http://example.invalid"))
 
 	c.SeedScrapeHealth([]string{"active_runs", "asset_status"})
 
@@ -86,7 +86,7 @@ func TestSeedScrapeHealthMakesSeriesExistBeforeTheFirstScrape(t *testing.T) {
 }
 
 func TestSeedScrapeHealthDoesNotOverwriteARecordedResult(t *testing.T) {
-	c := NewDagsterCollector(t.Context(), "http://example.invalid", "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions("http://example.invalid"))
 	c.RecordScrapeResult("active_runs", time.Second, nil)
 
 	c.SeedScrapeHealth([]string{"active_runs"})
@@ -98,7 +98,7 @@ func TestSeedScrapeHealthDoesNotOverwriteARecordedResult(t *testing.T) {
 }
 
 func TestScrapeDurationAppearsOnceAScrapeCompletes(t *testing.T) {
-	c := NewDagsterCollector(t.Context(), "http://example.invalid", "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions("http://example.invalid"))
 	c.SeedScrapeHealth([]string{"active_runs"})
 
 	c.RecordScrapeResult("active_runs", time.Second, errors.New("boom"))

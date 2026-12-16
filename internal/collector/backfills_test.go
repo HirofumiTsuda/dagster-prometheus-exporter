@@ -2,7 +2,6 @@ package collector
 
 import (
 	"testing"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
@@ -12,7 +11,7 @@ import (
 
 func newBackfillsCollector(t *testing.T, url string) *DagsterCollector {
 	t.Helper()
-	return NewDagsterCollector(t.Context(), url, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	return NewDagsterCollector(t.Context(), testOptions(url))
 }
 
 func backfillList(results string) string {

@@ -53,7 +53,10 @@ func TestCollectCompletedRunsUsesIncrementalUpdatedAfter(t *testing.T) {
 
 	lookback := 2 * time.Hour
 	safetyMargin := 5 * time.Minute
-	c := NewDagsterCollector(t.Context(), ts.URL, "", lookback, time.Hour, 500, safetyMargin)
+	opts := testOptions(ts.URL)
+	opts.LookbackWindow = lookback
+	opts.RunsUpdatedAfterSafetyMargin = safetyMargin
+	c := NewDagsterCollector(t.Context(), opts)
 
 	require.NoError(t, CollectCompletedRuns(t.Context(), c))
 	require.Len(t, seenUpdatedAfter, 1)
@@ -89,7 +92,7 @@ func TestCollectCompletedRunsTracksLastRunStatusAndDuration(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectCompletedRuns(t.Context(), c))
 
 	assert.Equal(t, "SUCCESS", c.lastRunStatus[JobKey{JobName: "job_a", LocationName: "loc_a"}].status)
@@ -163,7 +166,7 @@ func TestCollectCompletedRunsCountsCanceledRuns(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectCompletedRuns(t.Context(), c))
 
 	assert.Contains(t, seenStatuses, "CANCELED", "the runs query should ask Dagster for canceled runs")
@@ -218,7 +221,7 @@ func TestLastRunStatusPersistsAfterFallingOutOfLookbackWindow(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 
 	require.NoError(t, CollectCompletedRuns(t.Context(), c))
 	require.Equal(t, "SUCCESS", c.lastRunStatus[JobKey{JobName: "job_a", LocationName: "loc_a"}].status)
@@ -229,7 +232,7 @@ func TestLastRunStatusPersistsAfterFallingOutOfLookbackWindow(t *testing.T) {
 }
 
 func TestPruneLastRunStatus(t *testing.T) {
-	c := NewDagsterCollector(t.Context(), "http://example.invalid", "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions("http://example.invalid"))
 
 	goneKey := JobKey{JobName: "gone_job", LocationName: "loc_a"}
 	stillHereKey := JobKey{JobName: "job_a", LocationName: "loc_a"}
@@ -251,7 +254,7 @@ func TestPruneLastRunStatus(t *testing.T) {
 }
 
 func TestSeedCompletedRunsCounter(t *testing.T) {
-	c := NewDagsterCollector(t.Context(), "http://example.invalid", "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions("http://example.invalid"))
 
 	known := map[JobKey]struct{}{
 		{JobName: "job_a", LocationName: "loc_a"}: {},
@@ -267,7 +270,7 @@ func TestSeedCompletedRunsCounter(t *testing.T) {
 }
 
 func TestPruneCompletedRunsCounter(t *testing.T) {
-	c := NewDagsterCollector(t.Context(), "http://example.invalid", "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions("http://example.invalid"))
 
 	previous := map[JobKey]struct{}{
 		{JobName: "gone_job", LocationName: "loc_a"}: {},
@@ -314,7 +317,7 @@ func TestPruneCompletedRunsCounterRemovesStaleLocationNotInRoster(t *testing.T) 
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectCompletedRuns(t.Context(), c))
 
 	metric, err := c.completedRunsCounter.GetMetricWithLabelValues("job_a", "old.module.path", "success")
@@ -350,7 +353,7 @@ func TestCollectCompletedRunsReturnsErrorOnServerError(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 
 	assert.Error(t, CollectCompletedRuns(t.Context(), c))
 }
@@ -384,7 +387,7 @@ func TestCollectCompletedRunsDoesNotRecountARunTaggedLongAfterItFinished(t *test
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	jobA := c.completedRunsCounter.WithLabelValues("job_a", "loc", "success")
 
 	require.NoError(t, CollectCompletedRuns(t.Context(), c))
@@ -421,7 +424,7 @@ func collectEach(t *testing.T, responses ...string) *DagsterCollector {
 		call++
 	}))
 	t.Cleanup(ts.Close)
-	return NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	return NewDagsterCollector(t.Context(), testOptions(ts.URL))
 }
 
 func TestLastRunSkipsFailedAttemptsThatWillBeRetried(t *testing.T) {
@@ -570,7 +573,7 @@ func TestCollectCompletedRunsStillCountsARunWithoutAnEndTime(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectCompletedRuns(t.Context(), c))
 
 	assert.Equal(t, float64(1), testutil.ToFloat64(c.completedRunsCounter.WithLabelValues("job_a", "loc", "success")),
@@ -586,7 +589,7 @@ func TestCollectCompletedRunsDeduplicatesUntilCacheExpires(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	counter := c.completedRunsCounter.WithLabelValues("job_a", "loc", "success")
 
 	require.NoError(t, CollectCompletedRuns(t.Context(), c))

@@ -2,7 +2,6 @@ package collector
 
 import (
 	"testing"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
@@ -49,7 +48,7 @@ func assetCheckSeries(t *testing.T, c *DagsterCollector) map[[4]string]float64 {
 func newAssetChecksCollector(t *testing.T, body string) *DagsterCollector {
 	t.Helper()
 	ts := daemonHealthServer(t, body)
-	return NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	return NewDagsterCollector(t.Context(), testOptions(ts.URL))
 }
 
 func TestCollectAssetChecksReportsEachChecksLatestExecution(t *testing.T) {
@@ -82,7 +81,7 @@ func TestCollectAssetChecksSkipsAnAssetWhoseChecksCannotBeRead(t *testing.T) {
 
 func TestCollectAssetChecksKeepsTheLastStateWhenDagsterFails(t *testing.T) {
 	s := newScriptedServer(t, assetChecksBody)
-	c := NewDagsterCollector(t.Context(), s.url, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(s.url))
 	require.NoError(t, CollectAssetChecks(t.Context(), c))
 
 	s.serve(`{"errors": [{"message": "boom"}]}`)
