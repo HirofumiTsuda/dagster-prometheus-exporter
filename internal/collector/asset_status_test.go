@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
@@ -69,7 +68,7 @@ func TestCollectAssetStatusDistinguishesNeverRunFromFailed(t *testing.T) {
 		}
 	}`
 	ts := assetStatusServer(t, nodesBody, latestInfoBody)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 
 	require.NoError(t, CollectAssetStatus(t.Context(), c))
 
@@ -99,7 +98,7 @@ func TestCollectAssetStatusJoinsMultiSegmentAssetKeys(t *testing.T) {
 		}
 	}`
 	ts := assetStatusServer(t, nodesBody, latestInfoBody)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 
 	require.NoError(t, CollectAssetStatus(t.Context(), c))
 
@@ -125,7 +124,7 @@ func TestCollectAssetStatusHandlesNullStaleStatus(t *testing.T) {
 		}
 	}`
 	ts := assetStatusServer(t, nodesBody, latestInfoBody)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 
 	require.NoError(t, CollectAssetStatus(t.Context(), c))
 
@@ -153,7 +152,7 @@ func TestCollectAssetStatusLeavesOutStaleStatusOfPartitionedAssets(t *testing.T)
 		}
 	}`
 	ts := assetStatusServer(t, nodesBody, latestInfoBody)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 
 	require.NoError(t, CollectAssetStatus(t.Context(), c))
 
@@ -181,7 +180,7 @@ func TestCollectAssetStatusSkipsLatestInfoQueryWhenNoAssetsDefined(t *testing.T)
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 
 	require.NoError(t, CollectAssetStatus(t.Context(), c))
 	assert.Empty(t, c.assetStatus)
@@ -199,7 +198,7 @@ func TestCollectAssetStatusReturnsErrorOnGraphQLError(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 
 	err := CollectAssetStatus(t.Context(), c)
 	require.Error(t, err)
@@ -207,7 +206,7 @@ func TestCollectAssetStatusReturnsErrorOnGraphQLError(t *testing.T) {
 }
 
 func TestReflectAssetStatus(t *testing.T) {
-	c := NewDagsterCollector(t.Context(), "http://unused", "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions("http://unused"))
 	c.assetStatus = map[string]assetStatusEntry{
 		"good_asset":      {staleStatus: "FRESH", lastMaterializationStatus: "SUCCESS", lastMaterializationTimestamp: 1700000100, hasLastMaterializationTimestamp: true},
 		"never_run_asset": {staleStatus: "MISSING", lastMaterializationStatus: ""},
@@ -293,7 +292,7 @@ func TestCollectAssetStatusCarriesTimestampWhileRunIsInProgress(t *testing.T) {
 	}))
 	t.Cleanup(ts.Close)
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	scrape := func(latestRun string) assetStatusEntry {
 		t.Helper()
 		current.Store(latestInfo(latestRun))
@@ -333,7 +332,7 @@ func TestCollectAssetStatusWithStaleStatusDisabledDoesNotAskForIt(t *testing.T) 
 		require.NoError(t, err)
 	}))
 	t.Cleanup(ts.Close)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	c.DisableAssetStaleStatus()
 
 	require.NoError(t, CollectAssetStatus(t.Context(), c))

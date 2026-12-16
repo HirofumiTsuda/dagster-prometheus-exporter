@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
@@ -47,7 +46,7 @@ var assetMetadataAllowList = map[string][]string{
 
 func newAssetMetadataCollector(t *testing.T, url string, allowList map[string][]string) *DagsterCollector {
 	t.Helper()
-	c := NewDagsterCollector(t.Context(), url, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(url))
 	c.SetAssetMetadataValues(allowList)
 	return c
 }

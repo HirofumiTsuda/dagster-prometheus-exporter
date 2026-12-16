@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
@@ -65,7 +64,7 @@ func TestReflectRunQueueMaxConcurrentRunsUnlimited(t *testing.T) {
 	// Dagster's -1 sentinel means "no limit". It must be exported as +Inf so a
 	// backlog > limit alert stays false and backlog / limit evaluates to 0.
 	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigUnlimitedBody)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 	require.NotNil(t, c.runQueueMaxConcurrentRuns)
 	assert.Equal(t, -1, *c.runQueueMaxConcurrentRuns)
@@ -77,7 +76,7 @@ func TestReflectRunQueueMaxConcurrentRunsUnlimited(t *testing.T) {
 func TestReflectRunQueueMaxConcurrentRunsZero(t *testing.T) {
 	// 0 is a real value ("start no runs"), not a sentinel, so it stays 0.
 	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigZeroBody)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 	require.NotNil(t, c.runQueueMaxConcurrentRuns)
 
@@ -111,7 +110,7 @@ func concurrencyLimitsServer(t *testing.T, limitsBody, queueBody string) *httpte
 
 func TestCollectOpPoolConcurrency(t *testing.T) {
 	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigBody)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 
@@ -148,7 +147,7 @@ func TestCollectOpPoolConcurrencyReplacesMapWholesale(t *testing.T) {
 	// reporting an idle pool at zero, and should never itself zero-fill or
 	// retain a pool that Dagster has stopped returning.
 	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigBody)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 	require.Contains(t, c.opPoolConcurrency, "db_pool")
 
@@ -163,7 +162,7 @@ func TestCollectOpPoolConcurrencyReplacesMapWholesale(t *testing.T) {
 
 func TestReflectOpPoolConcurrencyMetrics(t *testing.T) {
 	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigBody)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 
 	ch := make(chan prometheus.Metric, 32)
@@ -215,7 +214,7 @@ func TestReflectOpPoolConcurrencyMetrics(t *testing.T) {
 
 func TestReflectRunQueueMaxConcurrentRuns(t *testing.T) {
 	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigBody)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 
 	ch := make(chan prometheus.Metric, 8)
@@ -237,7 +236,7 @@ func TestReflectRunQueueMaxConcurrentRuns(t *testing.T) {
 
 func TestCollectRunQueueConfigNullOmitsMetric(t *testing.T) {
 	ts := concurrencyLimitsServer(t, concurrencyLimitsBody, runQueueConfigNullBody)
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 
 	assert.Nil(t, c.runQueueMaxConcurrentRuns)
@@ -268,7 +267,7 @@ func TestCollectRunQueueConfigFailureKeepsOpPoolSeries(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	require.NoError(t, CollectOpPoolConcurrency(t.Context(), c))
 	assert.Contains(t, c.opPoolConcurrency, "db_pool",
 		"a failed run queue query must not drop the op pool series")
@@ -281,6 +280,6 @@ func TestCollectOpPoolConcurrencyReturnsErrorOnServerError(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	assert.Error(t, CollectOpPoolConcurrency(t.Context(), c))
 }

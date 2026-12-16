@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
@@ -58,7 +57,7 @@ func TestJobTagsMetric(t *testing.T) {
 	defer ts.Close()
 
 	t.Run("exports the selected tags as labels", func(t *testing.T) {
-		c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+		c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 		c.SetJobTagLabels(map[string]string{"owner": "tag_owner", "dagster/priority": "tag_dagster_priority"})
 		require.NoError(t, CollectDefinitionsRoster(t.Context(), c))
 
@@ -72,7 +71,7 @@ dagster_job_tags{job_name="untagged_job",location="loc_a",tag_dagster_priority="
 	})
 
 	t.Run("has no series when no tags are selected", func(t *testing.T) {
-		c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+		c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 		require.NoError(t, CollectDefinitionsRoster(t.Context(), c))
 
 		assert.Equal(t, 0, testutil.CollectAndCount(c, "dagster_job_tags"))

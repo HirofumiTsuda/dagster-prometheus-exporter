@@ -9,7 +9,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
@@ -36,7 +35,7 @@ func TestCollectCodeLocationStatusReportsPerLocationErrors(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 
 	require.NoError(t, CollectCodeLocationStatus(t.Context(), c))
 
@@ -80,7 +79,7 @@ func TestCollectCodeLocationStatusReturnsErrorOnWorkspaceLoadError(t *testing.T)
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 
 	err := CollectCodeLocationStatus(t.Context(), c)
 	assert.Error(t, err)
@@ -93,7 +92,7 @@ func TestCollectCodeLocationStatusReturnsErrorOnServerError(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 
 	assert.Error(t, CollectCodeLocationStatus(t.Context(), c))
 }
@@ -116,7 +115,7 @@ func TestCollectCodeLocationStatusLogsStackTraceOnlyOnTransition(t *testing.T) {
 	)
 
 	s := newScriptedServer(t, workspace(loaded))
-	c := NewDagsterCollector(t.Context(), s.url, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(s.url))
 
 	scrape := func(body string) string {
 		t.Helper()
@@ -158,7 +157,7 @@ func TestCollectCodeLocationStatusLogsStackTraceOnFirstScrape(t *testing.T) {
 		"__typename": "Workspace",
 		"locationEntries": [{"name": "loc_a", "locationOrLoadError": {"__typename": "PythonError", "message": "boom", "stack": ["boom-frame"]}}]
 	}}}`)
-	c := NewDagsterCollector(t.Context(), s.url, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(s.url))
 
 	require.NoError(t, CollectCodeLocationStatus(t.Context(), c))
 	assert.Contains(t, buf.String(), "boom-frame",

@@ -2,7 +2,6 @@ package collector
 
 import (
 	"testing"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
@@ -20,7 +19,9 @@ const agentsBody = `{"data": {"agents": [
 func newAgentsCollector(t *testing.T, body string) *DagsterCollector {
 	t.Helper()
 	ts := daemonHealthServer(t, body)
-	return NewDagsterCollector(t.Context(), ts.URL, "token", time.Hour, time.Hour, 500, 5*time.Minute)
+	opts := testOptions(ts.URL)
+	opts.Token = "token"
+	return NewDagsterCollector(t.Context(), opts)
 }
 
 // agentMetrics collects what reflectAgents emits: the count per status, and

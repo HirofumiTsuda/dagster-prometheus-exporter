@@ -78,7 +78,7 @@ func fakeDagster(t *testing.T) *httptest.Server {
 
 func TestMetricsPassPromlint(t *testing.T) {
 	ts := fakeDagster(t)
-	c := collector.NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := collector.NewDagsterCollector(t.Context(), testCollectorOptions(ts.URL))
 	c.SeedScrapeHealth(config.ActiveCollectorNames(true))
 	// dagster_job_tags has no series until JOB_TAG_LABELS selects a tag.
 	c.SetJobTagLabels(map[string]string{"owner": "tag_owner"})

@@ -10,7 +10,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/HirofumiTsuda/dagster-prometheus-exporter/internal/collector"
 	"github.com/HirofumiTsuda/dagster-prometheus-exporter/internal/config"
@@ -97,7 +96,7 @@ func fuzzScrapeResponses(f *testing.F, concurrent bool) {
 
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		c := collector.NewDagsterCollector(ctx, ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+		c := collector.NewDagsterCollector(ctx, testCollectorOptions(ts.URL))
 		c.SeedScrapeHealth(config.ActiveCollectorNames(true))
 		c.SetJobTagLabels(map[string]string{"owner": "tag_owner"})
 

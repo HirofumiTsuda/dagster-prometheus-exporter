@@ -515,7 +515,7 @@ func TestCollectorExposesGraphQLRequestDuration(t *testing.T) {
 	_, err := query[GraphQLAssetNodesResponse](t.Context(), getAssetNodesRequest(true), dagsterClient{endpoint: ts.URL})
 	require.NoError(t, err)
 
-	c := NewDagsterCollector(t.Context(), ts.URL, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
 	reg := prometheus.NewPedanticRegistry()
 	require.NoError(t, reg.Register(c))
 	families, err := reg.Gather()

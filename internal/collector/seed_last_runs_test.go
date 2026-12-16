@@ -78,7 +78,7 @@ func (s *seedServer) start(t *testing.T) string {
 
 func seedCollector(t *testing.T, url string, jobs ...JobKey) *DagsterCollector {
 	t.Helper()
-	c := NewDagsterCollector(t.Context(), url, "", time.Hour, time.Hour, 500, 5*time.Minute)
+	c := NewDagsterCollector(t.Context(), testOptions(url))
 	c.jobRepositories = make(map[JobKey]string)
 	for _, key := range jobs {
 		c.jobRepositories[key] = "repo"
