@@ -22,7 +22,7 @@ Create an issue in this repo, label it, and read the labels back.
      dashes.
 
 3. **Pick the labels** from this repo's set. One for the kind, then the areas
-   it touches:
+   it touches, then one priority:
 
    | Label | Use for |
    |---|---|
@@ -40,7 +40,8 @@ Create an issue in this repo, label it, and read the labels back.
    | `area/dev-stack` | docker-compose, kind, the local dev environment |
    | `dagster-plus` | Specific to Dagster+ |
    | `github_actions`, `docker`, `go`, `python:uv` | The change lives in that part of the repo |
-   | `good first issue`, `help wanted` | Taken by us now (the maintainer fixes them), so add only if a contributor is wanted |
+   | `priority/high`, `priority/medium`, `priority/low` | How soon. Always add one. `high`: many users hit it, or it guards the quality of other work. `medium`: useful, after the high ones. `low`: no one is waiting, or it needs a decision first. A first guess is fine, and it is changed when the order changes |
+| `good first issue`, `help wanted` | Taken by us now (the maintainer fixes them), so add only if a contributor is wanted |
 
 4. **Create it with `gh api`, and send the labels as JSON.** Do not use
    `-f 'labels[]=...'`: with the installed `gh` the issue is created with no
