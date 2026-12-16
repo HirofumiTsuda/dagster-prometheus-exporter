@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/HirofumiTsuda/dagster-prometheus-exporter/discussions/new/choose
+    about: Ask how to use the exporter, or say what you want to monitor. A metric name or a design is not needed.
