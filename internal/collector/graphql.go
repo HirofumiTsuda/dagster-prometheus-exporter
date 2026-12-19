@@ -118,6 +118,30 @@ var graphQLRequestDuration = prometheus.NewHistogramVec(
 	[]string{"operation"},
 )
 
+// graphQLRequestErrors counts the requests that failed, per operation.
+// scrape_errors_total counts failures per collector, and a collector that
+// sends two requests, or keeps its result when one of them fails, cannot say
+// which request it was (op_pool_concurrency does both).
+//
+// It is a counter of its own, not a result label on graphQLRequestDuration:
+// that would double every operation's thirteen buckets for a number the
+// histogram's _count already gives the total of.
+//
+// Each request creates its series, so it reads 0 from the operation's first
+// request on. An absent series cannot be alerted on, and the e2e expects every
+// family on /metrics even against a Dagster that fails nothing.
+//
+// A request counts as failed when doGraphQL returns an error. A failure that
+// Dagster reports inside the reply, as a PythonError in a union, is read by
+// the caller afterwards and is not counted here; the collector still fails.
+var graphQLRequestErrors = prometheus.NewCounterVec(
+	prometheus.CounterOpts{
+		Name: "dagster_exporter_graphql_request_errors_total",
+		Help: "Total number of GraphQL requests to Dagster that failed, per operation",
+	},
+	[]string{"operation"},
+)
+
 // logGraphQLTiming logs one GraphQL call's operation, duration, response size
 // and, for the one query whose cost scales with its input, how many asset keys
 // it asked for. It never logs the query text, variables or response, so a
@@ -211,7 +235,12 @@ func doGraphQL(ctx context.Context, request *GraphQLRequest, client dagsterClien
 	start := time.Now()
 	defer func() {
 		elapsed := time.Since(start)
-		graphQLRequestDuration.WithLabelValues(graphQLOperationName(request)).Observe(elapsed.Seconds())
+		operation := graphQLOperationName(request)
+		graphQLRequestDuration.WithLabelValues(operation).Observe(elapsed.Seconds())
+		failures := graphQLRequestErrors.WithLabelValues(operation)
+		if err != nil {
+			failures.Inc()
+		}
 		if client.debug {
 			logGraphQLTiming(request, elapsed, counter, err)
 		}

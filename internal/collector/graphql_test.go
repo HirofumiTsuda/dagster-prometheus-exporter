@@ -507,6 +507,75 @@ func TestDoGraphQLRecordsDurationPerOperation(t *testing.T) {
 	assert.Equal(t, other, graphQLRequestCount(t, "GetAssetKeys"), "another operation is not touched")
 }
 
+// graphQLRequestErrorCount is how many requests of one operation have failed so
+// far. Like the histogram it is package-level, so a test compares before and
+// after.
+func graphQLRequestErrorCount(t *testing.T, operation string) float64 {
+	t.Helper()
+	var m dto.Metric
+	require.NoError(t, graphQLRequestErrors.WithLabelValues(operation).Write(&m))
+	return m.GetCounter().GetValue()
+}
+
+func TestDoGraphQLCountsFailedRequestsPerOperation(t *testing.T) {
+	reply := func(w http.ResponseWriter) { _, _ = w.Write([]byte(`{"data": {"assetNodes": []}}`)) }
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reply(w) }))
+	defer ts.Close()
+
+	client := dagsterClient{endpoint: ts.URL}
+	req := getAssetNodesRequest(true)
+	before := graphQLRequestErrorCount(t, "GetAssetNodes")
+	other := graphQLRequestErrorCount(t, "GetAssetKeys")
+
+	_, err := query[GraphQLAssetNodesResponse](t.Context(), req, client)
+	require.NoError(t, err)
+	assert.Equal(t, before, graphQLRequestErrorCount(t, "GetAssetNodes"), "a request that succeeded is not an error")
+
+	ts.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+	_, err = query[GraphQLAssetNodesResponse](t.Context(), req, client)
+	require.Error(t, err)
+	assert.Equal(t, before+1, graphQLRequestErrorCount(t, "GetAssetNodes"), "a bad status is an error")
+
+	ts.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"errors": [{"message": "Cannot query field 'nope' on type 'AssetNode'."}]}`))
+	})
+	_, err = query[GraphQLAssetNodesResponse](t.Context(), req, client)
+	require.Error(t, err)
+	assert.Equal(t, before+2, graphQLRequestErrorCount(t, "GetAssetNodes"), "a GraphQL error in a 200 reply is an error")
+
+	assert.Equal(t, other, graphQLRequestErrorCount(t, "GetAssetKeys"), "another operation is not touched")
+}
+
+func TestCollectorExposesGraphQLRequestErrorsAtZeroBeforeAnyFailure(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data": {"assetNodes": []}}`))
+	}))
+	defer ts.Close()
+	_, err := query[GraphQLAssetNodesResponse](t.Context(), getAssetNodesRequest(true), dagsterClient{endpoint: ts.URL})
+	require.NoError(t, err)
+
+	c := NewDagsterCollector(t.Context(), testOptions(ts.URL))
+	reg := prometheus.NewPedanticRegistry()
+	require.NoError(t, reg.Register(c))
+	families, err := reg.Gather()
+	require.NoError(t, err)
+
+	for _, f := range families {
+		if f.GetName() != "dagster_exporter_graphql_request_errors_total" {
+			continue
+		}
+		for _, m := range f.GetMetric() {
+			require.Len(t, m.GetLabel(), 1, "operation is the only label")
+			assert.Equal(t, "operation", m.GetLabel()[0].GetName())
+			if m.GetLabel()[0].GetValue() == "GetAssetNodes" {
+				return
+			}
+		}
+		t.Fatal("GetAssetNodes was requested, so its series should exist")
+	}
+	t.Fatal("dagster_exporter_graphql_request_errors_total is not exposed")
+}
+
 func TestCollectorExposesGraphQLRequestDuration(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"data": {"assetNodes": []}}`))
