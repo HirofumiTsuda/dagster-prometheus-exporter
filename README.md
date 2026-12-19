@@ -239,6 +239,7 @@ These report on the exporter itself rather than on Dagster's run state. The firs
 | `dagster_exporter_last_scrape_success` | Gauge | `1` if that collector's most recent scrape succeeded, `0` if it failed. Absent for a collector turned off with `<COLLECTOR>_ENABLED=false`. |
 | `dagster_exporter_scrape_errors_total` | Counter | Total failed scrapes for that collector, since the exporter started. |
 | `dagster_exporter_graphql_request_duration_seconds` | Histogram | How long each GraphQL request to Dagster takes, per `operation` (the query name). |
+| `dagster_exporter_graphql_request_errors_total` | Counter | How many GraphQL requests to Dagster failed, per `operation` (the query name). |
 | `dagster_exporter_build_info` | Gauge | Always `1`; exporter version/commit as labels (`node_exporter`-style build-info idiom). |
 
 ### Example output and PromQL examples

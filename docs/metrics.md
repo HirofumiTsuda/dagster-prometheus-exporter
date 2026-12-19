@@ -597,6 +597,31 @@ histogram_quantile(0.9, sum by (operation, le) (rate(dagster_exporter_graphql_re
 
 The response size and the number of asset keys per request are not exported. `LOG_LEVEL=debug` logs them.
 
+### `dagster_exporter_graphql_request_errors_total` (Counter)
+
+Labels: `operation`
+
+How many GraphQL requests to Dagster failed, per `operation` (the same names as in `dagster_exporter_graphql_request_duration_seconds`). `dagster_exporter_scrape_errors_total` counts failures per collector, and cannot say which request failed when a collector sends more than one, or keeps its result when one of them fails: `op_pool_concurrency` does both, so a Dagster that rejects its run queue request still shows a successful scrape. This one says which query.
+
+A request counts as failed when the exporter gets no usable reply to it: a connection error or a timeout, a status other than 200, a reply that is not valid JSON or is too large, or a GraphQL error such as `Cannot query field ... on type ...`. A failure that Dagster reports inside a valid reply, as a `PythonError` where the data should be, is read by the collector afterwards and is not counted here; that collector still fails its scrape.
+
+`SeedLastRuns` counts requests that Dagster answers with HTTP 500, too. When the batch of jobs it reads fails that way, the exporter splits the batch to find the job that Dagster cannot read, and every failing request of that search counts. One such job makes the counter rise on every scrape, while the exporter still reads the other jobs and logs `last runs of job ... were not read` for the one it cannot.
+
+The series of an operation exists, at `0`, from its first request, so an alert on it can tell "no failures" from "never asked". It does not exist before that, and not at all for an operation the exporter never sends: `GetAgents` only with a Dagster+ token, `GetAssetMetadata` only with `ASSET_METADATA_VALUES` set.
+
+Which query fails, over the last 15 minutes:
+
+```promql
+sum by (operation) (increase(dagster_exporter_graphql_request_errors_total[15m])) > 0
+```
+
+The share of an operation's requests that fail:
+
+```promql
+sum by (operation) (rate(dagster_exporter_graphql_request_errors_total[15m]))
+  / sum by (operation) (rate(dagster_exporter_graphql_request_duration_seconds_count[15m]))
+```
+
 ### `dagster_exporter_build_info` (Gauge)
 
 Labels: `version`, `commit`

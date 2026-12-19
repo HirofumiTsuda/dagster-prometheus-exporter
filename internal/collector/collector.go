@@ -198,6 +198,7 @@ func (c *DagsterCollector) Describe(ch chan<- *prometheus.Desc) {
 	c.jobTagsDescs.describe(ch)
 	c.jobAutomationDescs.describe(ch)
 	graphQLRequestDuration.Describe(ch)
+	graphQLRequestErrors.Describe(ch)
 }
 
 func (c *DagsterCollector) Collect(ch chan<- prometheus.Metric) {
@@ -224,4 +225,5 @@ func (c *DagsterCollector) Collect(ch chan<- prometheus.Metric) {
 	c.completedRunsCounter.Collect(ch)
 	c.scrapeErrorsCounter.Collect(ch)
 	graphQLRequestDuration.Collect(ch)
+	graphQLRequestErrors.Collect(ch)
 }
