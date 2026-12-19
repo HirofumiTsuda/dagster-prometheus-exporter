@@ -8,7 +8,17 @@
 #
 # It triggers no runs, so it does not assert every metric family; the e2e on
 # the pinned version does that. What it does catch is a query that this
-# Dagster version rejects, which makes that collector report failure.
+# Dagster version rejects.
+#
+# Two things make it fail, because the first is not enough. A collector that
+# fails reports last_scrape_success 0. A collector that sends a second request
+# and keeps its result when that one fails (op_pool_concurrency does) reports 1,
+# so the only trace is the exporter's log; the check reads the log as well.
+#
+# No failure is allowed today: on every version in the workflow's matrix the
+# log has no failed request. When a feature that an old Dagster cannot have
+# starts to fail there on purpose, drop that line for that version here, with
+# the reason next to it, instead of loosening the pattern for all versions.
 set -euo pipefail
 
 spec="${1:-}"
@@ -47,9 +57,19 @@ sleep 25
 metrics="$(curl -fs localhost:9101/metrics)"
 results="$(grep '^dagster_exporter_last_scrape_success' <<<"$metrics" || true)"
 echo "$results"
+failed=0
 if [ -z "$results" ] || grep -qv ' 1$' <<<"$results"; then
-  echo "A collector failed against Dagster ${installed}:"
-  grep -i 'graphql error\|failed' "$work/exporter.log" || true
-  exit 1
+  echo "A collector failed against Dagster ${installed}"
+  failed=1
 fi
+
+# Without the timestamp, so a request that fails every cycle shows as one line.
+log_failures="$(grep -E 'failed to collect|graphql error' "$work/exporter.log" | sed -E 's/^[0-9\/: ]+//' | sort | uniq -c || true)"
+if [ -n "$log_failures" ]; then
+  echo "The exporter logged a failed request against Dagster ${installed}:"
+  echo "$log_failures"
+  failed=1
+fi
+
+[ "$failed" -eq 0 ] || exit 1
 echo "All collectors scraped without a GraphQL error on Dagster ${installed}"
