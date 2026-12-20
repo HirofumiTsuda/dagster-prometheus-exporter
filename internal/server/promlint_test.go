@@ -23,8 +23,8 @@ func fakeDagster(t *testing.T) *httptest.Server {
 	t.Helper()
 	now := time.Now().Unix()
 	run := func(id, status, tags string) string {
-		return fmt.Sprintf(`{"runId":%q,"jobName":"job_a","status":%q,"creationTime":%d,"updateTime":%d,"endTime":%d,"tags":[%s],"repositoryOrigin":{"repositoryName":"repo","repositoryLocationName":"loc_a"}}`,
-			id, status, now-60, now-5, now-5, tags)
+		return fmt.Sprintf(`{"runId":%q,"jobName":"job_a","status":%q,"creationTime":%d,"startTime":%d,"updateTime":%d,"endTime":%d,"tags":[%s],"repositoryOrigin":{"repositoryName":"repo","repositoryLocationName":"loc_a"}}`,
+			id, status, now-60, now-50, now-5, now-5, tags)
 	}
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)

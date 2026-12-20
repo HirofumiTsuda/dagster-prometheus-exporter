@@ -223,6 +223,8 @@ func (c *DagsterCollector) Collect(ch chan<- prometheus.Metric) {
 	reflectJobTags(c, ch)
 	reflectJobAutomation(c, ch)
 	c.completedRunsCounter.Collect(ch)
+	c.runDuration.Collect(ch)
+	c.runStartLatency.Collect(ch)
 	c.scrapeErrorsCounter.Collect(ch)
 	graphQLRequestDuration.Collect(ch)
 	graphQLRequestErrors.Collect(ch)

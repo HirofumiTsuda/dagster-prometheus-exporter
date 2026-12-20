@@ -63,6 +63,7 @@ func CollectCompletedRuns(ctx context.Context, c *DagsterCollector) error {
 			c.processedRuns.Set(result.RunId, struct{}{}, ttlcache.DefaultTTL)
 
 			c.completedRunsCounter.WithLabelValues(result.JobName, location, strings.ToLower(result.Status)).Inc()
+			observeRunTimes(c, result, location)
 			c.trackedCompletedRunKeys[key] = struct{}{}
 		}
 		return nil
@@ -264,13 +265,52 @@ func pruneCompletedRunsCounter(c *DagsterCollector, retained map[JobKey]struct{}
 		for _, status := range completedStatuses {
 			c.completedRunsCounter.DeleteLabelValues(key.JobName, key.LocationName, strings.ToLower(status))
 		}
+		c.runDuration.DeleteLabelValues(key.JobName, key.LocationName, "success")
+		c.runDuration.DeleteLabelValues(key.JobName, key.LocationName, "failure")
+		c.runStartLatency.DeleteLabelValues(key.JobName, key.LocationName)
 		delete(c.trackedCompletedRunKeys, key)
+	}
+}
+
+// The buckets run from seconds to a day: a batch job of hours is as ordinary
+// as a run of seconds, and a run can wait in the queue as long.
+var (
+	runDurationBuckets     = []float64{1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600, 7200, 14400, 43200, 86400}
+	runStartLatencyBuckets = []float64{0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600, 1800, 3600}
+)
+
+// observeRunTimes records how long a run took and how long it waited to start.
+//
+// Only a run that ended in SUCCESS or FAILURE is observed. A run canceled in
+// the queue has a startTime too: Dagster fills it with the time of the cancel,
+// so startTime, endTime and updateTime are the same number. Observing every run
+// that has a startTime would count it as a run of 0 seconds, and its wait as a
+// start. A run canceled after it started is left out as well, since its status
+// does not say which of the two it was.
+//
+// It takes no lock: it touches only the two histograms, which are safe for
+// concurrent use, and none of the state that c.mutex guards. Locking here
+// would deadlock the caller, which already holds it.
+func observeRunTimes(c *DagsterCollector, run Run, location string) {
+	if run.Status != "SUCCESS" && run.Status != "FAILURE" {
+		return
+	}
+	if run.StartTime <= 0 {
+		return
+	}
+	if run.EndTime >= run.StartTime {
+		c.runDuration.WithLabelValues(run.JobName, location, strings.ToLower(run.Status)).Observe(run.EndTime - run.StartTime)
+	}
+	if run.CreationTime > 0 && run.StartTime >= run.CreationTime {
+		c.runStartLatency.WithLabelValues(run.JobName, location).Observe(run.StartTime - run.CreationTime)
 	}
 }
 
 // completedRunsDescs holds the metric descriptors that completed_runs.go exports.
 type completedRunsDescs struct {
 	completedRunsCounter     *prometheus.CounterVec
+	runDuration              *prometheus.HistogramVec
+	runStartLatency          *prometheus.HistogramVec
 	lastRunStatusDesc        *prometheus.Desc
 	lastRunDurationDesc      *prometheus.Desc
 	lastRunEndTimestampDesc  *prometheus.Desc
@@ -285,6 +325,22 @@ func newCompletedRunsDescs() completedRunsDescs {
 				Help: "Total number of Dagster runs by status and job name",
 			},
 			[]string{"job_name", "location", "status"},
+		),
+		runDuration: prometheus.NewHistogramVec(
+			prometheus.HistogramOpts{
+				Name:    "dagster_run_duration_seconds",
+				Help:    "How long a Dagster run took, from its start to its end, for runs that ended in success or failure",
+				Buckets: runDurationBuckets,
+			},
+			[]string{"job_name", "location", "status"},
+		),
+		runStartLatency: prometheus.NewHistogramVec(
+			prometheus.HistogramOpts{
+				Name:    "dagster_run_start_latency_seconds",
+				Help:    "How long a Dagster run waited between its creation and its start, in the run queue or for a launcher, for runs that ended in success or failure",
+				Buckets: runStartLatencyBuckets,
+			},
+			[]string{"job_name", "location"},
 		),
 		lastRunStatusDesc: prometheus.NewDesc(
 			"dagster_last_run_info",
@@ -315,6 +371,8 @@ func newCompletedRunsDescs() completedRunsDescs {
 
 func (d completedRunsDescs) describe(ch chan<- *prometheus.Desc) {
 	d.completedRunsCounter.Describe(ch)
+	d.runDuration.Describe(ch)
+	d.runStartLatency.Describe(ch)
 	ch <- d.lastRunStatusDesc
 	ch <- d.lastRunDurationDesc
 	ch <- d.lastRunEndTimestampDesc

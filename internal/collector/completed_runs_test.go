@@ -603,3 +603,106 @@ func TestCollectCompletedRunsDeduplicatesUntilCacheExpires(t *testing.T) {
 	assert.Equal(t, float64(2), testutil.ToFloat64(counter),
 		"a repeated run can be counted again after its processedRuns entry expires")
 }
+
+// timedRun is a run of job_a in loc with all of its times given. A start of 0
+// leaves startTime out of the reply, as Dagster does for a run that has not
+// started.
+func timedRun(id, status string, creation, start, end, update float64) string {
+	startField := ""
+	if start > 0 {
+		startField = fmt.Sprintf(`"startTime":%v,`, start)
+	}
+	return fmt.Sprintf(`{"runId":%q,"jobName":"job_a","status":%q,"creationTime":%v,%s"endTime":%v,"updateTime":%v,"repositoryOrigin":{"repositoryName":"repo","repositoryLocationName":"loc"}}`,
+		id, status, creation, startField, end, update)
+}
+
+// histogramSample returns how many observations a histogram series has and
+// their sum.
+func histogramSample(t *testing.T, vec *prometheus.HistogramVec, labels ...string) (uint64, float64) {
+	t.Helper()
+	observer, err := vec.GetMetricWithLabelValues(labels...)
+	require.NoError(t, err)
+	var m dto.Metric
+	require.NoError(t, observer.(prometheus.Metric).Write(&m))
+	return m.GetHistogram().GetSampleCount(), m.GetHistogram().GetSampleSum()
+}
+
+func TestCollectCompletedRunsObservesRunDurationAndStartLatency(t *testing.T) {
+	base := float64(time.Now().Unix())
+	c := collectEach(t, runsResponse(
+		timedRun("ok", "SUCCESS", base, base+30, base+90, base+90),
+		timedRun("bad", "FAILURE", base, base+5, base+12, base+12),
+	))
+
+	require.NoError(t, CollectCompletedRuns(t.Context(), c))
+
+	count, sum := histogramSample(t, c.runDuration, "job_a", "loc", "success")
+	assert.Equal(t, uint64(1), count)
+	assert.Equal(t, 60.0, sum, "a successful run is timed from its start to its end")
+	count, sum = histogramSample(t, c.runDuration, "job_a", "loc", "failure")
+	assert.Equal(t, uint64(1), count)
+	assert.Equal(t, 7.0, sum)
+
+	count, sum = histogramSample(t, c.runStartLatency, "job_a", "loc")
+	assert.Equal(t, uint64(2), count, "the wait is observed for both runs, whatever their status")
+	assert.Equal(t, 35.0, sum, "the wait is the time from creation to start")
+}
+
+func TestCollectCompletedRunsObservesARunOnce(t *testing.T) {
+	base := float64(time.Now().Unix())
+	run := timedRun("ok", "SUCCESS", base, base+30, base+90, base+90)
+	c := collectEach(t, runsResponse(run), runsResponse(run))
+
+	require.NoError(t, CollectCompletedRuns(t.Context(), c))
+	require.NoError(t, CollectCompletedRuns(t.Context(), c))
+
+	count, _ := histogramSample(t, c.runDuration, "job_a", "loc", "success")
+	assert.Equal(t, uint64(1), count, "a run that comes back on the next scrape is not observed again")
+	count, _ = histogramSample(t, c.runStartLatency, "job_a", "loc")
+	assert.Equal(t, uint64(1), count)
+}
+
+func TestRunTimesAreNotObservedForRunsThatDidNotRunToAResult(t *testing.T) {
+	base := float64(time.Now().Unix())
+	tests := []struct {
+		name string
+		run  string
+	}{
+		// Dagster puts the time of the cancel in startTime, endTime and updateTime
+		// of a run that was canceled in the queue.
+		{"canceled in the queue", timedRun("r", "CANCELED", base, base+0.5, base+0.5, base+0.5)},
+		{"canceled after it started", timedRun("r", "CANCELED", base, base+5, base+60, base+60)},
+		{"no start time", timedRun("r", "FAILURE", base, 0, base+3, base+3)},
+		{"ends before it starts", timedRun("r", "SUCCESS", base, base+30, base+10, base+10)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := collectEach(t, runsResponse(tt.run))
+			require.NoError(t, CollectCompletedRuns(t.Context(), c))
+
+			assert.Equal(t, 0, testutil.CollectAndCount(c.runDuration), "no duration")
+			if tt.name == "ends before it starts" {
+				// Its wait is real, only its duration is not.
+				count, _ := histogramSample(t, c.runStartLatency, "job_a", "loc")
+				assert.Equal(t, uint64(1), count)
+				return
+			}
+			assert.Equal(t, 0, testutil.CollectAndCount(c.runStartLatency), "no start latency")
+		})
+	}
+}
+
+func TestPruneCompletedRunsCounterAlsoRemovesRunTimes(t *testing.T) {
+	base := float64(time.Now().Unix())
+	c := collectEach(t, runsResponse(timedRun("ok", "SUCCESS", base, base+30, base+90, base+90)))
+	require.NoError(t, CollectCompletedRuns(t.Context(), c))
+	require.Equal(t, 1, testutil.CollectAndCount(c.runDuration))
+	require.Equal(t, 1, testutil.CollectAndCount(c.runStartLatency))
+
+	c.mutex.Lock()
+	pruneCompletedRunsCounter(c, map[JobKey]struct{}{})
+	c.mutex.Unlock()
+
+	assert.Equal(t, 0, testutil.CollectAndCount(c.runDuration), "a job that is gone leaves no duration series")
+	assert.Equal(t, 0, testutil.CollectAndCount(c.runStartLatency), "and no start latency series")
+}

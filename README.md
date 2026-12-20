@@ -199,6 +199,8 @@ Full label reference, edge cases, and design rationale for every metric below: [
 | `dagster_active_run_duration_seconds` | Gauge | How long the oldest active run in a job/status has been there — a signal for stuck runs and queue backlogs. |
 | `dagster_completed_runs_total` | Counter | Completed runs (`success`/`failure`/`canceled`) per job, since the exporter started. |
 | `dagster_last_run_info` | Gauge | Status of each job's most recently completed run (always `1`; status is in the `status` label). A failed attempt that Dagster will retry doesn't count; the retry's result does. |
+| `dagster_run_duration_seconds` | Histogram | How long runs take (start to end), per job, for runs that ended in `success` or `failure` — for p95 and "did it get slower". |
+| `dagster_run_start_latency_seconds` | Histogram | How long runs wait between creation and start (the run queue included), per job. |
 | `dagster_last_run_duration_seconds` | Gauge | Duration of each job's most recently completed run. |
 | `dagster_last_run_end_timestamp_seconds` | Gauge | When each job's most recently completed run ended — puts a time on `dagster_last_run_info`, e.g. to alert only on recent failures. |
 | `dagster_last_success_timestamp_seconds` | Gauge | When each job last finished a successful run — the batch-job staleness signal ("hasn't succeeded in 26h"). |
