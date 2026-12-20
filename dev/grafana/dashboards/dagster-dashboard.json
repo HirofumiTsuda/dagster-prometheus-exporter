@@ -1186,6 +1186,52 @@
         "x": 0,
         "y": 114
       }
+    },
+    {
+      "title": "Run Duration by Job (p95)",
+      "description": "95th percentile of how long runs of each job take, from start to end, for runs that ended in success. Shows a job that is getting slower, which dagster_last_run_duration_seconds (the last run only) cannot. Canceled runs are not in it.",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (job_name, le) (rate(dagster_run_duration_seconds_bucket{status=\"success\"}[$__rate_interval])))",
+          "legendFormat": "{{job_name}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 122
+      }
+    },
+    {
+      "title": "Run Start Latency by Job (p95)",
+      "description": "95th percentile of how long runs of each job wait between creation and start, the run queue included. A line that climbs is a queue that holds runs back, e.g. behind a concurrency limit.",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (job_name, le) (rate(dagster_run_start_latency_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "{{job_name}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 122
+      }
     }
   ],
   "templating": {

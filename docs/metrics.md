@@ -32,6 +32,37 @@ Total number of completed runs (`success`, `failure`, `canceled`) per job, since
 
 Every attempt counts, including a failed one that Dagster retries (see `dagster_last_run_info` below), so `status="failure"` is the right input for a failure rate but not for "the job failed".
 
+## `dagster_run_duration_seconds` (Histogram)
+
+Labels: `job_name`, `location`, `status` (`success` or `failure`)
+
+How long a run took, from its `startTime` to its `endTime`, observed once for each run that ended in `success` or `failure`. Where `dagster_last_run_duration_seconds` is the last run only, this one answers "how long do runs of this job usually take" and "did the p95 get worse":
+
+```promql
+histogram_quantile(0.95, sum by (le, job_name) (rate(dagster_run_duration_seconds_bucket{status="success"}[1h])))
+```
+
+The buckets are 1s to 24h (`1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600, 7200, 14400, 43200, 86400`). A run longer than a day falls in `+Inf`.
+
+- A canceled run is not observed. Dagster fills `startTime`, `endTime` and `updateTime` of a run canceled in the queue with the time of the cancel, so it would count as a run of 0 seconds. A run canceled after it started is left out as well, because its status does not say which of the two it was.
+- A run with no `startTime`, or with an `endTime` before its `startTime`, has no duration.
+- Like `dagster_completed_runs_total`, every attempt counts, including a failed one that Dagster retries, and the runs of the lookback window are observed once at startup. A job has no series until a run of it has been observed: there is no seeded `0`.
+- Removed along with the job, with the same grace period as `dagster_completed_runs_total`.
+
+## `dagster_run_start_latency_seconds` (Histogram)
+
+Labels: `job_name`, `location`
+
+How long a run waited between its `creationTime` and its `startTime`: the time in the run queue, plus the time the run launcher takes. Observed once for each run that ended in `success` or `failure`, under the same rules as `dagster_run_duration_seconds`.
+
+```promql
+histogram_quantile(0.95, sum by (le, job_name) (rate(dagster_run_start_latency_seconds_bucket[1h])))
+```
+
+The buckets are 0.5s to 1h (`0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600, 1800, 3600`).
+
+It only sees a run once the run has ended, so a run that is still waiting is not in it. Use `dagster_active_run_duration_seconds{status="queued"}` for that.
+
 ## `dagster_last_run_info` (Gauge)
 
 Labels: `job_name`, `location`, `status`

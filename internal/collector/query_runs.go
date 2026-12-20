@@ -44,6 +44,7 @@ type Run struct {
 	JobName          string               `json:"jobName"`
 	Status           string               `json:"status"`
 	CreationTime     float64              `json:"creationTime"`
+	StartTime        float64              `json:"startTime"`
 	UpdateTime       float64              `json:"updateTime"`
 	EndTime          float64              `json:"endTime"`
 	Tags             []RunTag             `json:"tags"`
