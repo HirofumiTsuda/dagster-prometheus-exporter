@@ -19,7 +19,9 @@ See Dagster's run queue, failing jobs, daemons, schedules and sensors in Prometh
 
 It exposes run counts, statuses and durations, schedule and sensor state, asset staleness and materialization status, run-queue backlog, op pool concurrency, and code-location load errors as Prometheus metrics. It can also export the numbers an asset records, so a run that succeeds with bad results can alert too: a table that loaded 0 rows, a model whose accuracy dropped, an LLM asset that used far more tokens than usual. It works with both OSS Dagster and [Dagster+](#dagster) (with an API token). A daily check runs it against Dagster 1.9.13 up to the newest release ([Compatibility](#compatibility)).
 
-![Dagster Run Monitoring dashboard in Grafana](docs/images/grafana-dashboard.png)
+[![Dagster Run Monitoring dashboard in Grafana](docs/images/grafana-dashboard-top.png)](docs/images/grafana-dashboard.png)
+
+The top of the dashboard. [All panels in one image](docs/images/grafana-dashboard.png).
 
 A rule from the chart, for a run that has waited in the queue too long:
 
