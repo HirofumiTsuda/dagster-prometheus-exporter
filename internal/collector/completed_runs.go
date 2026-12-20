@@ -288,7 +288,9 @@ var (
 // start. A run canceled after it started is left out as well, since its status
 // does not say which of the two it was.
 //
-// Callers must hold c.mutex.
+// It takes no lock: it touches only the two histograms, which are safe for
+// concurrent use, and none of the state that c.mutex guards. Locking here
+// would deadlock the caller, which already holds it.
 func observeRunTimes(c *DagsterCollector, run Run, location string) {
 	if run.Status != "SUCCESS" && run.Status != "FAILURE" {
 		return
