@@ -2,12 +2,12 @@ apiVersion: v2
 name: dagster-prometheus-exporter
 description: A Prometheus exporter for Dagster run metrics
 type: application
-version: 0.1.20
+version: 0.1.21
 # Must exactly match a real tag on ghcr.io/hirofumitsuda/dagster-prometheus-exporter
 # (no "v" prefix — docker/metadata-action's {{version}} pattern in
 # docker-publish.yml strips it from the git tag when publishing), since
 # templates/deployment.yaml defaults image.tag to this value.
-appVersion: "0.15.0"
+appVersion: "0.16.0"
 home: https://github.com/HirofumiTsuda/dagster-prometheus-exporter
 sources:
   - https://github.com/HirofumiTsuda/dagster-prometheus-exporter
@@ -35,7 +35,7 @@ annotations:
     - title: Dagster run metrics dashboard in Grafana
       url: https://raw.githubusercontent.com/HirofumiTsuda/dagster-prometheus-exporter/main/docs/images/grafana-dashboard.png
   artifacthub.io/changes: |
-    - kind: changed
-      description: "The default image is exporter 0.15.0 (from 0.14.0). The op_pool_concurrency collector sends one more small query per scrape, to read whether automation is paused. Nothing else changes."
     - kind: added
-      description: "The exporter in this chart exports dagster_auto_materialize_paused: 1 when automation is paused for the whole instance, 0 when it is not. A new Dagster instance starts paused, so it reads 1 there."
+      description: "The exporter in this chart exports dagster_run_duration_seconds and dagster_run_start_latency_seconds (up to 49 series per job and code location), and dagster_exporter_graphql_request_errors_total."
+    - kind: security
+      description: "The default image is exporter 0.16.0 (from 0.15.0). It fixes HIGH vulnerabilities in the Go standard library and Alpine busybox."
