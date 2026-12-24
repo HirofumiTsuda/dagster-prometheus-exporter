@@ -38,7 +38,7 @@ docs. Dependabot bumps need no line unless they matter to users.
 Check `main` CI is green on the commit you will tag.
 
 Also check the scheduled runs, which no commit or PR shows:
-`gh run list --branch main --event schedule -L 20`. A failed Security Scan
+`gh run list --branch main --event schedule -L 30`. A failed Security Scan
 means the published image is affected now: say so, and fix it in this release.
 
 ## 3. Draft the release notes
