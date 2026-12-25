@@ -1,9 +1,13 @@
 package collector
 
 import (
+	"bytes"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -160,4 +164,34 @@ func TestCollectAssetMetadataReplacesThePartitionWhenAnotherRuns(t *testing.T) {
 	values, timestamps := assetMetadataSeries(t, c)
 	assert.Equal(t, map[[3]string]float64{{"daily", "2026-01-02", "row_count"}: 2}, values)
 	assert.Len(t, timestamps, 1)
+}
+
+func TestMissingAssetMetadataSaysWhyThereIsNoValue(t *testing.T) {
+	var resp GraphQLAssetMetadataResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"data": {"assetNodes": [
+		{"assetKey": {"path": ["a"]}, "assetMaterializations": [{"timestamp": "1"}]},
+		{"assetKey": {"path": ["never"]}, "assetMaterializations": []}
+	]}}`), &resp))
+	wanted := map[string][]string{"a": {"rows", "typo"}, "never": {"rows"}, "nope": {"rows"}}
+	entries := []assetMetadataEntry{{assetKey: "a", values: map[string]float64{"rows": 1}}}
+
+	missing := missingAssetMetadata(wanted, &resp, entries)
+
+	assert.Equal(t, map[string]string{
+		"a typo": "the latest materialization has no int or float metadata with this label",
+		"never":  "the asset has no materialization yet",
+		"nope":   "Dagster has no asset with this key",
+	}, missing)
+}
+
+func TestLogNewlyMissingLogsAMistakeOnce(t *testing.T) {
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	missing := map[string]string{"nope": "Dagster has no asset with this key"}
+
+	logNewlyMissing(nil, missing)
+	logNewlyMissing(missing, missing)
+
+	assert.Equal(t, 1, strings.Count(out.String(), `"nope"`))
 }

@@ -203,6 +203,8 @@ For the package layout, why there are ten separate collectors, and how completed
 
 The per-job metrics are labeled with `job_name` and `location` (the Dagster code location the job belongs to), so that jobs with the same name in different code locations don't collide.
 
+A series you expect is not there? See [Why is a series missing?](docs/troubleshooting.md).
+
 Full label reference, edge cases, and design rationale for every metric below: [docs/metrics.md](docs/metrics.md).
 
 | Metric | Type | Description |

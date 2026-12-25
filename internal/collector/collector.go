@@ -67,7 +67,10 @@ type DagsterCollector struct {
 	// after that. assetMetadata holds what the last scrape read.
 	assetMetadataValues map[string][]string
 	assetMetadata       []assetMetadataEntry
-	opPoolConcurrency   map[string]opPoolConcurrencyEntry
+	// assetMetadataMissing is what the last scrape found no value for, and
+	// why, so that it is logged once.
+	assetMetadataMissing map[string]string
+	opPoolConcurrency    map[string]opPoolConcurrencyEntry
 	// runQueueMaxConcurrentRuns is nil when Dagster reported no run queue
 	// config, so the gauge is absent rather than a misleading 0.
 	runQueueMaxConcurrentRuns *int
