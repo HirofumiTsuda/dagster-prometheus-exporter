@@ -36,8 +36,8 @@ func closeBody(body io.Closer) {
 // doGraphQL). Setting it here would silently cap the per-scrape deadline
 // that DAGSTER_SCRAPING_TIMEOUT_SECONDS is supposed to own.
 var graphQLClient = &http.Client{
-	// Never follow redirects: the client would forward Dagster-Cloud-Api-Token
-	// to whatever host the redirect points at. A GraphQL endpoint has no reason
+	// Never follow redirects: the client would forward Dagster-Cloud-Api-Token,
+	// and whatever SetHeaders added, to whatever host the redirect points at. A GraphQL endpoint has no reason
 	// to redirect, so the 3xx is returned as-is and doGraphQL reports it as an
 	// unexpected status code, along with where it pointed.
 	//
@@ -73,6 +73,17 @@ func SetRootCAs(pool *x509.CertPool) {
 	transport = transport.Clone()
 	transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	graphQLClient.Transport = transport
+}
+
+// extraHeaders is set by SetHeaders.
+var extraHeaders http.Header
+
+// SetHeaders makes every GraphQL request carry headers, for a Dagster behind
+// an authenticating proxy (DAGSTER_GRAPHQL_HEADERS). Unlike the Dagster+
+// token, they turn nothing else on. Like SetRootCAs, call it before the first
+// request.
+func SetHeaders(headers http.Header) {
+	extraHeaders = headers
 }
 
 // countingReader counts the bytes read through it, so the debug log can
@@ -260,6 +271,9 @@ func doGraphQL(ctx context.Context, request *GraphQLRequest, client dagsterClien
 	// header is unnecessary, and omitting it keeps the OSS request unchanged.
 	if client.token != "" {
 		httpReq.Header.Set(dagsterCloudAPITokenHeader, client.token)
+	}
+	for name, values := range extraHeaders {
+		httpReq.Header[name] = values
 	}
 
 	resp, err := graphQLClient.Do(httpReq)

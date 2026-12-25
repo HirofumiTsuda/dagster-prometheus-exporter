@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"net/http"
 	"os"
 	"regexp"
 	"slices"
@@ -98,6 +99,9 @@ type Config struct {
 	// file. It is nil when the variable is unset, which leaves the client on
 	// the system roots.
 	GraphQLRootCAs *x509.CertPool
+	// GraphQLHeaders are sent on every GraphQL request, from
+	// DAGSTER_GRAPHQL_HEADERS. Nil when it is unset.
+	GraphQLHeaders http.Header
 	// JobTagLabels maps each job tag key listed in JOB_TAG_LABELS to the
 	// label it is exported as on dagster_job_tags. It is empty when the
 	// variable is unset, and dagster_job_tags then has no series.
@@ -268,6 +272,11 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
+	graphQLHeaders, err := loadGraphQLHeaders(dagsterCloudAPIToken)
+	if err != nil {
+		return nil, err
+	}
+
 	jobTagLabels, err := loadJobTagLabels()
 	if err != nil {
 		return nil, err
@@ -293,6 +302,7 @@ func Load() (*Config, error) {
 		Debug:                        debug,
 		AssetStaleStatusDisabled:     !assetStaleStatus,
 		GraphQLRootCAs:               graphQLRootCAs,
+		GraphQLHeaders:               graphQLHeaders,
 		JobTagLabels:                 jobTagLabels,
 		AssetMetadataValues:          assetMetadataValues,
 	}, nil

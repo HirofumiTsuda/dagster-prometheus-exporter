@@ -51,6 +51,8 @@ func RunServer(ctx context.Context, cfg *config.Config) error {
 		collector.SetRootCAs(cfg.GraphQLRootCAs)
 	}
 
+	collector.SetHeaders(cfg.GraphQLHeaders)
+
 	c := newDagsterCollector(ctx, cfg)
 
 	mux := http.NewServeMux()
