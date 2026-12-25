@@ -36,6 +36,7 @@ The chart ships 16 rules like it, off until you set `alerts.enabled`. See [`valu
 ## Table of Contents
 
 - [Quick Start](#quick-start)
+- [Alerting recipes](#alerting-recipes)
 - [Example: alert when a table loads 0 rows](#example-alert-when-a-table-loads-0-rows)
 - [Example: alert when a model gets worse](#example-alert-when-a-model-gets-worse)
 - [Compatibility](#compatibility)
@@ -65,6 +66,16 @@ docker compose up --build
 | Exporter metrics | http://localhost:9101/metrics | |
 | Prometheus | http://localhost:9090 | Scrapes the exporter using `dev/prometheus/prometheus.docker.yml`. |
 | Grafana | http://localhost:3001 | Login `root` / `passw0rd` (local dev only). Dashboard "Dagster Run Monitoring" is auto-provisioned from `dev/grafana/dashboards/dagster-dashboard.json`. |
+
+## Alerting recipes
+
+Start from what you want to be told. Each one has a rule to copy ([all recipes](docs/recipes.md)):
+
+- [A run failed, and who is told](docs/recipes.md#a-run-failed-and-who-is-told)
+- [A run is stuck or queued too long](docs/recipes.md#a-run-is-stuck-or-queued-too-long)
+- [A job did not run when it should have](docs/recipes.md#a-job-did-not-run-when-it-should-have)
+- [A schedule, sensor or daemon stopped](docs/recipes.md#a-schedule-sensor-or-daemon-stopped)
+- [The run succeeded, but the data is bad](docs/recipes.md#the-run-succeeded-but-the-data-is-bad)
 
 ## Example: alert when a table loads 0 rows
 
