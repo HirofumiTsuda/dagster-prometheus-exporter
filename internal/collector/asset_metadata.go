@@ -94,12 +94,59 @@ func CollectAssetMetadata(ctx context.Context, c *DagsterCollector) error {
 		entries = append(entries, assetMetadataEntry{assetKey: assetKey, partition: partition, timestamp: timestampMillis / 1000, values: values})
 	}
 
+	missing := missingAssetMetadata(c.assetMetadataValues, resp, entries)
+
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
 	c.assetMetadata = entries
+	logNewlyMissing(c.assetMetadataMissing, missing)
+	c.assetMetadataMissing = missing
 
 	return nil
+}
+
+// missingAssetMetadata says, for each configured asset and label that gave no
+// value, why. A mistyped name fails nothing: the scrape succeeds and the
+// series is just not there, so the log is the one place that can say so.
+func missingAssetMetadata(wanted map[string][]string, resp *GraphQLAssetMetadataResponse, entries []assetMetadataEntry) map[string]string {
+	materialized := make(map[string]bool, len(resp.Data.AssetNodes))
+	for _, node := range resp.Data.AssetNodes {
+		materialized[assetKeyLabel(node.AssetKey.Path)] = len(node.AssetMaterializations) > 0
+	}
+	values := make(map[string]map[string]float64, len(entries))
+	for _, entry := range entries {
+		values[entry.assetKey] = entry.values
+	}
+
+	missing := make(map[string]string)
+	for assetKey, labels := range wanted {
+		hasMaterialization, exists := materialized[assetKey]
+		switch {
+		case !exists:
+			missing[assetKey] = "Dagster has no asset with this key"
+		case !hasMaterialization:
+			missing[assetKey] = "the asset has no materialization yet"
+		default:
+			for _, label := range labels {
+				if _, ok := values[assetKey][label]; !ok {
+					missing[assetKey+" "+label] = "the latest materialization has no int or float metadata with this label"
+				}
+			}
+		}
+	}
+	return missing
+}
+
+// logNewlyMissing logs what is missing now and was not, or not for the same
+// reason, at the previous scrape, so a lasting mistake is one line and not one
+// per scrape.
+func logNewlyMissing(before, now map[string]string) {
+	for _, name := range slices.Sorted(maps.Keys(now)) {
+		if before[name] != now[name] {
+			log.Printf("asset metadata: no series for %q: %s (ASSET_METADATA_VALUES)", name, now[name])
+		}
+	}
 }
 
 func reflectAssetMetadata(c *DagsterCollector, ch chan<- prometheus.Metric) {
