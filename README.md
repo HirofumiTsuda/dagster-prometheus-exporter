@@ -71,6 +71,7 @@ docker compose up --build
 
 Start from what you want to be told. Each one has a rule to copy ([all recipes](docs/recipes.md)):
 
+- [The exporter cannot read Dagster](docs/recipes.md#the-exporter-cannot-read-dagster)
 - [A run failed, and who is told](docs/recipes.md#a-run-failed-and-who-is-told)
 - [A run is stuck or queued too long](docs/recipes.md#a-run-is-stuck-or-queued-too-long)
 - [A job did not run when it should have](docs/recipes.md#a-job-did-not-run-when-it-should-have)
