@@ -29,7 +29,7 @@ const (
 	shutdownTimeout = 5 * time.Second
 )
 
-// RunServer serves /metrics, /healthz, and /readyz until ctx is cancelled
+// RunServer serves /metrics, /healthz, /startupz, and /readyz until ctx is cancelled
 // (a clean shutdown, returns nil) or the server can't keep running, e.g.
 // because the port is already taken (returns the error).
 func RunServer(ctx context.Context, cfg *config.Config) error {
@@ -58,9 +58,12 @@ func RunServer(ctx context.Context, cfg *config.Config) error {
 	mux.HandleFunc("/healthz", healthzHandler)
 	mux.Handle("/readyz", newReadyzHandler(cfg.DagsterGraphQLEndpoint, cfg.DagsterCloudAPIToken, cfg.DagsterScrapingTimeout))
 
+	warm := make(chan struct{})
+	mux.HandleFunc("/startupz", newStartupzHandler(warm))
+
 	srv := newHTTPServer(mux, cfg.DagsterScrapingTimeout)
 
-	go startScrape(ctx, c, cfg.Collectors)
+	go startScrape(ctx, c, cfg.Collectors, warm)
 
 	return serve(ctx, srv, ln)
 }

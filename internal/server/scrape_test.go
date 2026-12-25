@@ -118,7 +118,7 @@ func TestRunCollectorScrapesOnItsOwnIntervalUntilCancelled(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		runCollector(ctx, c, "active_runs", config.CollectorSchedule{Interval: 10 * time.Millisecond, Timeout: time.Second}, true)
+		runCollector(ctx, c, "active_runs", config.CollectorSchedule{Interval: 10 * time.Millisecond, Timeout: time.Second}, true, func() {})
 		close(done)
 	}()
 
@@ -161,7 +161,7 @@ func TestStartScrapeKeepsAFastCollectorRunningWhileASlowOneIsStuck(t *testing.T)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	go startScrape(ctx, c, schedules)
+	go startScrape(ctx, c, schedules, make(chan struct{}))
 
 	require.Eventually(t, func() bool { return runsRequests.Load() >= 3 }, 2*time.Second, 5*time.Millisecond,
 		"a stuck collector must not hold back the others")
@@ -204,7 +204,7 @@ func TestStartScrapeFetchesTheRosterBeforeAnyOtherCollector(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	go startScrape(ctx, c, schedules)
+	go startScrape(ctx, c, schedules, make(chan struct{}))
 
 	require.Eventually(t, func() bool {
 		mu.Lock()
@@ -238,7 +238,7 @@ func TestFirstScrapeReportsIdleJobsAsZeroActiveRuns(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	go startScrape(ctx, c, schedules)
+	go startScrape(ctx, c, schedules, make(chan struct{}))
 
 	require.Eventually(t, func() bool {
 		return testutil.CollectAndCount(c, "dagster_active_runs") > 0
@@ -318,7 +318,7 @@ func TestATurnedOffCollectorNeverRunsAndHasNoSelfHealthSeries(t *testing.T) {
 	assert.Contains(t, before, `dagster_exporter_scrape_errors_total{collector="active_runs"}`, "a running collector is seeded before its first scrape")
 	assert.NotContains(t, before, `{collector="asset_checks"}`, "a turned-off collector is not seeded")
 
-	go startScrape(ctx, c, cfg.Collectors)
+	go startScrape(ctx, c, cfg.Collectors, make(chan struct{}))
 	require.Eventually(t, func() bool { return runsRequests.Load() >= 3 }, 2*time.Second, 5*time.Millisecond)
 
 	after := exposition()

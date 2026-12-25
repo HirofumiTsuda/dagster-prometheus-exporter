@@ -54,10 +54,11 @@ func scrapeDagster(ctx context.Context, c *collector.DagsterCollector) {
 
 // runCollector scrapes one collector on every tick of its own interval, each
 // scrape bounded by its own timeout, after an immediate first scrape unless
-// scrapeNow is false. Scrapes of one collector never overlap: the next one
+// scrapeNow is false; firstDone is called once that first
+// scrape is over, whether it succeeded or not. Scrapes of one collector never overlap: the next one
 // only starts after the current one finishes. Collectors don't wait for each
 // other, so a slow one no longer holds back the cheap ones.
-func runCollector(ctx context.Context, c *collector.DagsterCollector, name string, schedule config.CollectorSchedule, scrapeNow bool) {
+func runCollector(ctx context.Context, c *collector.DagsterCollector, name string, schedule config.CollectorSchedule, scrapeNow bool, firstDone func()) {
 	ticker := time.NewTicker(schedule.Interval)
 	defer ticker.Stop()
 
@@ -69,6 +70,7 @@ func runCollector(ctx context.Context, c *collector.DagsterCollector, name strin
 
 	if scrapeNow {
 		scrapeWithTimeout()
+		firstDone()
 	}
 
 	for {
@@ -104,7 +106,11 @@ func scheduledCollectors(schedules map[string]config.CollectorSchedule) []string
 // only the first fetch that waits: afterwards the roster runs concurrently
 // with the rest, because serializing every cycle would add a round trip to
 // each scrape.
-func startScrape(ctx context.Context, c *collector.DagsterCollector, schedules map[string]config.CollectorSchedule) {
+//
+// warm is closed once every collector has finished its first scrape. Each
+// scrape is bounded by its collector's timeout, so this happens even against
+// a Dagster that never answers.
+func startScrape(ctx context.Context, c *collector.DagsterCollector, schedules map[string]config.CollectorSchedule, warm chan<- struct{}) {
 	names := scheduledCollectors(schedules)
 	log.Printf("Starting background scraper (%d collectors)...", len(names))
 
@@ -118,15 +124,23 @@ func startScrape(ctx context.Context, c *collector.DagsterCollector, schedules m
 	scrapeOne(warmUpCtx, c, rosterCollector)
 	cancel()
 
-	var wg sync.WaitGroup
+	var wg, first sync.WaitGroup
 	for _, name := range names {
 		schedule := schedules[name]
+		// The roster's first scrape is the one above.
+		scrapeNow := name != rosterCollector
+		if scrapeNow {
+			first.Add(1)
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			runCollector(ctx, c, name, schedule, name != rosterCollector)
+			runCollector(ctx, c, name, schedule, scrapeNow, first.Done)
 		}()
 	}
+
+	first.Wait()
+	close(warm)
 
 	// Leave cleanly once a shutdown signal arrives.
 	wg.Wait()
