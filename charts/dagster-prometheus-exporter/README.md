@@ -37,6 +37,8 @@ helm install my-dagster-exporter ./dagster-prometheus-exporter/charts/dagster-pr
 | `disabledCollectors` | `[]` | Collectors to turn off, by their `collector` label, e.g. `[asset_checks]`. The chart sets `<COLLECTOR>_ENABLED=false` for each one. `definitions_roster`, an unknown name, or a name also set in `env` fails the render. Needs exporter 0.12.0 or newer. See [Turning collectors off](#turning-collectors-off). |
 | `dagsterCloudApiToken.existingSecret` | `""` | Name of a Secret holding a Dagster+ API token, passed to the exporter as `DAGSTER_CLOUD_API_TOKEN`. Leave empty for OSS Dagster. See [Dagster+](#dagster). |
 | `dagsterCloudApiToken.key` | `token` | Key within that Secret. |
+| `dagsterGraphqlHeaders.existingSecret` | `""` | Name of a Secret holding a JSON object of headers, sent on every GraphQL request (`DAGSTER_GRAPHQL_HEADERS`), for a Dagster behind an authenticating proxy. Needs exporter 0.17.0 or newer. |
+| `dagsterGraphqlHeaders.key` | `headers` | Key within that Secret. |
 | `dagsterGraphqlCA.existingSecret` / `dagsterGraphqlCA.existingConfigMap` | `""` | Name of a Secret or a ConfigMap holding a PEM file of CA certificates, for a GraphQL endpoint served under a private CA. The chart mounts that one key read-only and sets `DAGSTER_GRAPHQL_CA_FILE` to it. Set one of the two, not both. See [Private CA](#private-ca). |
 | `dagsterGraphqlCA.key` | `ca.crt` | Key within that Secret or ConfigMap. |
 | `resources` | `{}` | Standard pod resource requests/limits. |
@@ -161,4 +163,4 @@ Exporter versions before 0.12.0 ignore `<COLLECTOR>_ENABLED`, so with an older `
 
 - `livenessProbe` is `/healthz` and `readinessProbe` is `/startupz` (`readinessPath`), which turns `200` once every collector has scraped once and stays so. Neither is `/readyz`: they don't depend on Dagster connectivity, so a Dagster outage doesn't pull the exporter pod out of the Service's endpoints. Doing so would stop Prometheus from scraping it at all, defeating the point of the exporter continuing to serve last-known state during an outage (see the main README's Motivation section).
 - A `checksum/config` pod annotation triggers a rollout whenever `env` changes, since `envFrom`-injected variables are otherwise only read once at container start.
-- That checksum doesn't cover the Secret referenced by `dagsterCloudApiToken.existingSecret`, nor the Secret or ConfigMap referenced by `dagsterGraphqlCA`. After rotating the token or the CA, restart the pod (`kubectl rollout restart deployment/<name>`) or use a tool like Reloader.
+- That checksum doesn't cover the Secret referenced by `dagsterCloudApiToken.existingSecret` or `dagsterGraphqlHeaders.existingSecret`, nor the Secret or ConfigMap referenced by `dagsterGraphqlCA`. After rotating the token or the CA, restart the pod (`kubectl rollout restart deployment/<name>`) or use a tool like Reloader.

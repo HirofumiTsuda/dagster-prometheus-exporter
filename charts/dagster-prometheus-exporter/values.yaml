@@ -84,6 +84,15 @@ dagsterCloudApiToken:
   existingSecret: ""
   key: token
 
+# Headers to send on every GraphQL request, for a Dagster behind an
+# authenticating proxy. Name a Secret that holds, under `key`, a JSON object
+# from header name to value, such as {"Authorization": "Bearer ..."}. Unlike
+# dagsterCloudApiToken, it does not switch the exporter to Dagster+.
+# Needs exporter 0.17.0 or newer.
+dagsterGraphqlHeaders:
+  existingSecret: ""
+  key: headers
+
 # CA bundle for a GraphQL endpoint served under a private CA (an internal
 # ingress, say). Name a Secret or a ConfigMap that already holds the PEM file
 # under `key`; the chart mounts just that key read-only and sets

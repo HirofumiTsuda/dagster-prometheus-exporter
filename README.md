@@ -356,6 +356,20 @@ A few Dagster+ specifics worth knowing:
 - **`/readyz` version:** on Dagster+ the `version` field in the `/readyz` response body is an internal build hash (e.g. `80a3a302`), not a Dagster release number like `1.13.15`. The readiness check itself is unaffected — this only matters if you were reading that value expecting a semver.
 - **Helm:** put the token in a Kubernetes `Secret` and set `dagsterCloudApiToken.existingSecret` to its name; see the chart README's [Dagster+ section](charts/dagster-prometheus-exporter/README.md#dagster). Don't set `env.DAGSTER_CLOUD_API_TOKEN`: `env.*` is rendered into a `ConfigMap`, which would store the token in plain text. This needs chart 0.1.9 or newer; with 0.1.8 or older, `env` is the only way in.
 
+### Behind an authenticated Dagster
+
+Open-source Dagster has no authentication of its own. If you put a proxy in front of it, give the exporter the header that the proxy expects:
+
+```sh
+DAGSTER_GRAPHQL_HEADERS='{"Authorization": "Bearer <token>"}'
+```
+
+- The exporter only reads, so give it a read-only credential.
+- Use `https://`. Over `http://`, the headers cross the network in plain text.
+- With [dagster-authkit](https://github.com/maltzsama/dagster-authkit), use a service token: `{"Dagster-Cloud-Api-Token": "<token>"}`. Do not set `DAGSTER_CLOUD_API_TOKEN` for this: it means Dagster+, and turns on a query that open-source Dagster rejects.
+- With Helm, put the JSON in a `Secret` and set `dagsterGraphqlHeaders.existingSecret`. `env.*` is rendered into a `ConfigMap`, in plain text.
+- The exporter does not log in with a user name and password, and keeps no session cookie.
+
 ### Configuration
 
 All configuration is via environment variables (see `internal/config/config.go`):
@@ -365,6 +379,7 @@ All configuration is via environment variables (see `internal/config/config.go`)
 | `PORT` | `9101` | Port the exporter listens on. |
 | `DAGSTER_GRAPHQL_ENDPOINT` | `http://127.0.0.1:3000/graphql` | URL of the Dagster GraphQL API to poll. For Dagster+, use the per-deployment endpoint `https://<org>.dagster.cloud/<deployment>/graphql`. |
 | `DAGSTER_CLOUD_API_TOKEN` | _(empty)_ | Dagster+ API token. Leave unset for OSS Dagster (whose GraphQL API is unauthenticated). When set, every GraphQL request — including `/readyz` — sends it as a `Dagster-Cloud-Api-Token` header, which Dagster+ requires. See [Dagster+ usage](#dagster). |
+| `DAGSTER_GRAPHQL_HEADERS` | _(empty)_ | A JSON object from header name to value, sent on every GraphQL request, `/readyz` included. See [Behind an authenticated Dagster](#behind-an-authenticated-dagster). |
 | `DAGSTER_GRAPHQL_CA_FILE` | _(empty)_ | Path to a PEM file with the CA certificate(s) that signed the GraphQL endpoint's certificate, for an endpoint served under a private CA (an internal ingress, a corporate proxy). They are added to the system roots, so a public CA keeps working. A missing file, or one with no certificate in it, fails at startup. There is deliberately no option to skip certificate verification: the Dagster+ token is sent on every request. With the Helm chart, set `dagsterGraphqlCA.existingSecret` or `dagsterGraphqlCA.existingConfigMap` instead of this variable (chart 0.1.13 or newer). |
 | `LOOKBACK_WINDOW_MINUTES` | scraping interval | How far back to look for completed runs on the very first scrape only. After that, completed runs are fetched incrementally from the last-seen update time (see [Architecture](#architecture)), so this only matters for the initial backfill of `dagster_completed_runs_total` on startup. The last-run metrics don't depend on it: they are read back from Dagster for every job. |
 | `CACHE_TTL_MINUTES` | 20x the `completed_runs` scraping interval | How long a completed run's ID is remembered, to avoid double-counting `dagster_completed_runs_total`. A still-relevant run gets touched (its TTL refreshed) on every scrape, so this really just bounds how many consecutive missed/failed scrapes are tolerated before risking a double count on recovery. Must be at least 2x the `completed_runs` scraping interval, so a single missed scrape can't expire an entry; the exporter refuses to start otherwise. |
