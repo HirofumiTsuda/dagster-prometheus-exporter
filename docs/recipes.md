@@ -2,6 +2,7 @@
 
 Each recipe starts from a question, names the metrics that answer it, and gives a rule to copy. For what each metric means, see the [metrics reference](metrics.md). For more queries, see [Example output and PromQL examples](examples.md).
 
+- [The exporter cannot read Dagster](#the-exporter-cannot-read-dagster)
 - [A run failed, and who is told](#a-run-failed-and-who-is-told)
 - [A run is stuck or queued too long](#a-run-is-stuck-or-queued-too-long)
 - [A job did not run when it should have](#a-job-did-not-run-when-it-should-have)
@@ -30,6 +31,30 @@ alerts:
 Without the Prometheus Operator, add the rules below to your own rule file, next to [`prometheus-rules.yml`](prometheus-rules.yml).
 
 The thresholds are starting points. Change them to fit how often your jobs run and how long they take.
+
+## The exporter cannot read Dagster
+
+Add this one first. While the exporter cannot read Dagster, it keeps serving what it read last, so the other rules go on judging old values.
+
+```yaml
+# in the chart as DagsterExporterScrapeFailing
+- alert: DagsterExporterScrapeFailing
+  expr: dagster_exporter_last_scrape_success == 0
+  for: 10m
+  labels:
+    severity: warning
+
+# in the chart as DagsterExporterDown
+- alert: DagsterExporterDown
+  expr: absent(dagster_exporter_build_info)
+  for: 5m
+  labels:
+    severity: critical
+```
+
+- The first rule names the collector that fails. When all of them fail, look at Dagster or the network. When one fails, look at its query or its timeout.
+- The second is for the exporter itself being gone, when there is no series left for the first to judge.
+- To see which query fails, run `sum by (operation) (increase(dagster_exporter_graphql_request_errors_total[5m])) > 0`. It keeps showing a failure for 5 minutes after it is over.
 
 ## A run failed, and who is told
 
@@ -183,6 +208,7 @@ Each expression was loaded into Prometheus against the dev stack (open-source Da
 
 | Condition | How it was created |
 | --- | --- |
+| The exporter cannot read Dagster, or is gone | the Dagster container, then the exporter container, was stopped |
 | A failed run | `failing_job` |
 | A queued run, a long run | several `heavy_job` runs behind a limit of 1 |
 | Time since the last success | `quick_job`, with a threshold shorter than its one-minute schedule |
