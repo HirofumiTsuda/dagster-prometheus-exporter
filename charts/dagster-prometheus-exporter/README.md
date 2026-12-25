@@ -27,6 +27,7 @@ helm install my-dagster-exporter ./dagster-prometheus-exporter/charts/dagster-pr
 | Key | Default | Description |
 | --- | --- | --- |
 | `replicaCount` | `1` | Number of exporter pods. Keep at 1 - each replica keeps its own in-memory processed-runs cache, so more than one double-counts `dagster_completed_runs_total` (a `sum()` across replicas multiplies). For availability, rely on Kubernetes restarting the pod instead of adding replicas. |
+| `readinessPath` | `/startupz` | Path of the readiness probe. Exporter 0.16.0 and older have no `/startupz`: with such an `image.tag`, set `/healthz`. |
 | `image.repository` | `ghcr.io/hirofumitsuda/dagster-prometheus-exporter` | Image to deploy. |
 | `image.tag` | `""` (chart's `appVersion`) | Image tag override. |
 | `port` | `9101` | Single source of truth for the container port, Service port, and the `PORT` env var. |
@@ -158,6 +159,6 @@ Exporter versions before 0.12.0 ignore `<COLLECTOR>_ENABLED`, so with an older `
 
 ## Notes
 
-- `readinessProbe`/`livenessProbe` are set to `/healthz`, not `/readyz` — `/healthz` doesn't depend on Dagster connectivity, so a Dagster outage doesn't pull the exporter pod out of the Service's endpoints. Doing so would stop Prometheus from scraping it at all, defeating the point of the exporter continuing to serve last-known state during an outage (see the main README's Motivation section).
+- `livenessProbe` is `/healthz` and `readinessProbe` is `/startupz` (`readinessPath`), which turns `200` once every collector has scraped once and stays so. Neither is `/readyz`: they don't depend on Dagster connectivity, so a Dagster outage doesn't pull the exporter pod out of the Service's endpoints. Doing so would stop Prometheus from scraping it at all, defeating the point of the exporter continuing to serve last-known state during an outage (see the main README's Motivation section).
 - A `checksum/config` pod annotation triggers a rollout whenever `env` changes, since `envFrom`-injected variables are otherwise only read once at container start.
 - That checksum doesn't cover the Secret referenced by `dagsterCloudApiToken.existingSecret`, nor the Secret or ConfigMap referenced by `dagsterGraphqlCA`. After rotating the token or the CA, restart the pod (`kubectl rollout restart deployment/<name>`) or use a tool like Reloader.

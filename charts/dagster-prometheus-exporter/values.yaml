@@ -2,6 +2,12 @@
 # than one double-counts dagster_completed_runs_total (a sum() across replicas
 # multiplies). For availability, rely on Kubernetes restarting the pod instead
 # of adding replicas.
+# The path of the readiness probe. /startupz is not Ready until every collector
+# has scraped once, so a rolling update keeps the old pod until the new one has
+# data. Exporter 0.16.0 and older do not have it: with such an image.tag, set
+# /healthz, or the pod never becomes Ready.
+readinessPath: /startupz
+
 replicaCount: 1
 
 nameOverride: ""
