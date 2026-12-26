@@ -33,7 +33,7 @@ func fakeDagster(t *testing.T) *httptest.Server {
 		switch {
 		case strings.Contains(query, "repositoriesOrError"):
 			out = fmt.Sprintf(`{"data":{"repositoriesOrError":{"__typename":"RepositoryConnection","nodes":[{"name":"repo","location":{"name":"loc_a"},"jobs":[{"name":"job_a","tags":[{"key":"owner","value":"team_a"}]}],
-				"schedules":[{"name":"sched_a","cronSchedule":"* * * * *","scheduleState":{"status":"RUNNING","ticks":[{"status":"SUCCESS","timestamp":%d}]}}],
+				"schedules":[{"name":"sched_a","cronSchedule":"* * * * *","potentialTickTimestamps":[1],"scheduleState":{"status":"RUNNING","ticks":[{"status":"SUCCESS","timestamp":%d}]}}],
 				"sensors":[{"name":"sens_a","sensorState":{"status":"RUNNING","ticks":[{"status":"SUCCESS","timestamp":%d}]}}]}]}}}`, now, now)
 		case strings.Contains(query, "workspaceOrError"):
 			out = `{"data":{"workspaceOrError":{"__typename":"Workspace","locationEntries":[
