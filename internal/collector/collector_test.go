@@ -24,7 +24,7 @@ func TestDagsterCollectorDescribeAndCollect(t *testing.T) {
 	// codeLocationLoadErrorDesc, lastRunDurationDesc, lastRunEndTimestampDesc,
 	// lastSuccessTimestampDesc, activeRunDurationDesc,
 	// concurrencyKeyBacklogDesc, scheduleStatusDesc, scheduleTickStatusDesc,
-	// scheduleTickTimestampDesc, sensorStatusDesc, sensorTickStatusDesc,
+	// scheduleTickTimestampDesc, scheduleDueTimestampDesc, sensorStatusDesc, sensorTickStatusDesc,
 	// sensorTickTimestampDesc, daemonHealthyDesc, daemonLastHeartbeatDesc,
 	// agentsDesc, agentLastHeartbeatDesc, assetStaleStatusDesc, assetLastMaterializationStatusDesc,
 	// assetLastMaterializationTimestampDesc, assetCheckStatusDesc, backfillsDesc, backfillOldestActiveDesc, assetMetadataValueDesc, assetMetadataTimestampDesc, opPoolActiveSlotsDesc,
@@ -33,7 +33,7 @@ func TestDagsterCollectorDescribeAndCollect(t *testing.T) {
 	// jobTagsDesc, jobAutomationDesc, plus one each from completedRunsCounter,
 	// scrapeErrorsCounter, graphQLRequestDuration and graphQLRequestErrors, and two
 	// more from completedRunsDescs: runDuration and runStartLatency.
-	assert.Equal(t, 42, descCount)
+	assert.Equal(t, 43, descCount)
 
 	c.RecordScrapeResult("active_runs", 10*time.Millisecond, nil)
 

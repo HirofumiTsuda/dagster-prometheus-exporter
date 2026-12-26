@@ -50,6 +50,43 @@ func buildScheduleState(resp *GraphQLDefinitionsRosterResponse) (map[ScheduleKey
 	return status, tickStatus
 }
 
+// buildScheduleDue finds, for each running schedule, the latest time at or
+// before now at which its cron was due.
+//
+// A time before the schedule was turned on is left out: the schedule owes no
+// tick for it, and comparing it with the last tick from before it was turned
+// off would call a just restarted schedule late.
+func buildScheduleDue(resp *GraphQLDefinitionsRosterResponse, now float64) map[ScheduleKey]float64 {
+	due := make(map[ScheduleKey]float64)
+	for _, repo := range resp.Data.RepositoriesOrError.Nodes {
+		for _, schedule := range repo.Schedules {
+			if schedule.ScheduleState.Status != "RUNNING" {
+				continue
+			}
+			var last float64
+			for _, timestamp := range schedule.PotentialTickTimestamps {
+				if timestamp <= now && timestamp > last {
+					last = timestamp
+				}
+			}
+			data := schedule.ScheduleState.TypeSpecificData
+			if last == 0 || data != nil && data.StartTimestamp != nil && last < *data.StartTimestamp {
+				continue
+			}
+			due[ScheduleKey{ScheduleName: schedule.Name, LocationName: repo.Location.Name}] = last
+		}
+	}
+	return due
+}
+
+func reflectScheduleDue(c *DagsterCollector, ch chan<- prometheus.Metric) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	for key, timestamp := range c.scheduleDue {
+		ch <- prometheus.MustNewConstMetric(c.scheduleDueTimestampDesc, prometheus.GaugeValue, timestamp, key.ScheduleName, key.LocationName)
+	}
+}
+
 // reflectScheduleStatus emits dagster_schedule_status: whether a schedule
 // is currently turned on (RUNNING) or off (STOPPED) in Dagster. This is
 // refetched in full on every scrape (unlike dagster_last_run_info, which
@@ -107,6 +144,7 @@ type schedulesDescs struct {
 	scheduleStatusDesc        *prometheus.Desc
 	scheduleTickStatusDesc    *prometheus.Desc
 	scheduleTickTimestampDesc *prometheus.Desc
+	scheduleDueTimestampDesc  *prometheus.Desc
 }
 
 func newSchedulesDescs() schedulesDescs {
@@ -129,6 +167,12 @@ func newSchedulesDescs() schedulesDescs {
 			[]string{"schedule_name", "location"},
 			nil,
 		),
+		scheduleDueTimestampDesc: prometheus.NewDesc(
+			"dagster_schedule_last_due_timestamp_seconds",
+			"Unix timestamp of the latest time at which a running schedule's cron was due, computed by Dagster. A value newer than dagster_schedule_last_tick_timestamp_seconds that stays so means the schedule did not tick. Absent for a stopped schedule, and until the first due time after it is turned on",
+			[]string{"schedule_name", "location"},
+			nil,
+		),
 	}
 }
 
@@ -136,4 +180,5 @@ func (d schedulesDescs) describe(ch chan<- *prometheus.Desc) {
 	ch <- d.scheduleStatusDesc
 	ch <- d.scheduleTickStatusDesc
 	ch <- d.scheduleTickTimestampDesc
+	ch <- d.scheduleDueTimestampDesc
 }

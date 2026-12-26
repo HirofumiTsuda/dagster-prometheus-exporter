@@ -277,6 +277,27 @@ Always `1`; status of a schedule's most recently observed tick (`started`, `skip
 
 Note this reports *what* the last tick was, not *when*. On its own it can't tell a schedule that is still ticking from one that stopped: the series simply freezes at the last outcome observed. Use `dagster_schedule_last_tick_timestamp_seconds` below for that.
 
+## `dagster_schedule_last_due_timestamp_seconds` (Gauge)
+
+Labels: `schedule_name`, `location`
+
+The latest time at or before now at which a running schedule's cron was due. Dagster computes it (`potentialTickTimestamps`), with the schedule's time zone. Compare it with the last tick to find a schedule that did not fire:
+
+```promql
+(dagster_schedule_last_due_timestamp_seconds - dagster_schedule_last_tick_timestamp_seconds > 0)
+or
+(dagster_schedule_last_due_timestamp_seconds unless on (schedule_name, location) dagster_schedule_last_tick_timestamp_seconds)
+```
+
+Use it with `for: 5m` or longer: right after a due time the tick is not recorded yet. The second half is for a schedule that has never ticked.
+
+- A stopped schedule has no series.
+- A due time before the schedule was last turned on is not exported, so turning a schedule back on does not alert.
+- A tick that was skipped or failed still counts as a tick. See `dagster_schedule_last_tick_status` for those.
+- The value is the latest due time only. It does not count how many were missed.
+
+Checked against open-source Dagster 1.13.15 with an every-minute schedule: with the daemon paused for 200 seconds the value kept advancing while the last tick did not, and after it resumed both caught up.
+
 ## `dagster_schedule_last_tick_timestamp_seconds` (Gauge)
 
 Labels: `schedule_name`, `location`

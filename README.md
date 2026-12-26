@@ -234,6 +234,7 @@ Full label reference, edge cases, and design rationale for every metric below: [
 | `dagster_agent_last_heartbeat_timestamp_seconds` | Gauge | When the most recent of the Dagster+ agents last sent a heartbeat. Dagster+ only. |
 | `dagster_schedule_status` | Gauge | Whether a schedule is currently on or off. |
 | `dagster_schedule_last_tick_status` | Gauge | Outcome of a schedule's most recent tick. |
+| `dagster_schedule_last_due_timestamp_seconds` | Gauge | When a running schedule was last due, by its cron. Compare with the last tick to find one that did not fire. |
 | `dagster_schedule_last_tick_timestamp_seconds` | Gauge | When a schedule last ticked, so a stalled schedule is detectable. |
 | `dagster_sensor_status` | Gauge | Whether a sensor is currently on or off. |
 | `dagster_sensor_last_tick_status` | Gauge | Outcome of a sensor's most recent tick. |
