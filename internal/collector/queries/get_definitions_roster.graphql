@@ -22,8 +22,17 @@ query GetDefinitionsRoster {
           # Which job each schedule and sensor launches is read here, not from
           # Job.schedules / Job.sensors, which Dagster resolves once per job.
           pipelineName
+          # The latest time the cron was due, and the next one: Dagster does the
+          # cron and time zone arithmetic.
+          potentialTickTimestamps(upperLimit: 1, lowerLimit: 1)
           scheduleState {
             status
+            # When the schedule was last turned on.
+            typeSpecificData {
+              ... on ScheduleData {
+                startTimestamp
+              }
+            }
             # afterTimestamp keeps Dagster off its batch loader. For ticks(limit: 1)
             # alone, the loader looks ticks up by the origin id saved in the
             # instigator state, and finds nothing once the code location's

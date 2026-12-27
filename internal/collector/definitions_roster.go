@@ -3,6 +3,7 @@ package collector
 import (
 	"context"
 	"log"
+	"time"
 )
 
 type JobKey struct {
@@ -55,6 +56,7 @@ func CollectDefinitionsRoster(ctx context.Context, c *DagsterCollector) error {
 
 	knownJobs := buildKnownJobs(resp)
 	scheduleStatus, scheduleTickStatus := buildScheduleState(resp)
+	scheduleDue := buildScheduleDue(resp, float64(time.Now().Unix()))
 	sensorStatus, sensorTickStatus := buildSensorState(resp)
 	jobTags := buildJobTags(resp, c.jobTagKeys)
 	jobAutomation := buildJobAutomation(resp)
@@ -67,6 +69,7 @@ func CollectDefinitionsRoster(ctx context.Context, c *DagsterCollector) error {
 	c.jobRepositories = jobRepositories
 	c.scheduleStatus = scheduleStatus
 	c.scheduleTickStatus = scheduleTickStatus
+	c.scheduleDue = scheduleDue
 	c.sensorStatus = sensorStatus
 	c.sensorTickStatus = sensorTickStatus
 

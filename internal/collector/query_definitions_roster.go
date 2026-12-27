@@ -31,12 +31,17 @@ type GraphQLDefinitionsRosterResponse struct {
 					} `json:"tags"`
 				} `json:"jobs"`
 				Schedules []struct {
-					Name          string `json:"name"`
-					CronSchedule  string `json:"cronSchedule"`
-					PipelineName  string `json:"pipelineName"`
-					ScheduleState struct {
-						Status string `json:"status"`
-						Ticks  []struct {
+					Name         string `json:"name"`
+					CronSchedule string `json:"cronSchedule"`
+					PipelineName string `json:"pipelineName"`
+					// PotentialTickTimestamps are cron times around now.
+					PotentialTickTimestamps []float64 `json:"potentialTickTimestamps"`
+					ScheduleState           struct {
+						Status           string `json:"status"`
+						TypeSpecificData *struct {
+							StartTimestamp *float64 `json:"startTimestamp"`
+						} `json:"typeSpecificData"`
+						Ticks []struct {
 							Status    string  `json:"status"`
 							Timestamp float64 `json:"timestamp"`
 						} `json:"ticks"`

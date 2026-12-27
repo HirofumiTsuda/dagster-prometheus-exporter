@@ -34,6 +34,7 @@ type DagsterCollector struct {
 	concurrencyKeyBacklog map[string]int
 	scheduleStatus        map[ScheduleKey]string
 	scheduleTickStatus    map[ScheduleKey]scheduleTickEntry
+	scheduleDue           map[ScheduleKey]float64
 	sensorStatus          map[SensorKey]string
 	sensorTickStatus      map[SensorKey]sensorTickEntry
 	processedRuns         *ttlcache.Cache[string, struct{}]
@@ -212,6 +213,7 @@ func (c *DagsterCollector) Collect(ch chan<- prometheus.Metric) {
 	reflectConcurrencyKeyBacklog(c, ch)
 	reflectScheduleStatus(c, ch)
 	reflectScheduleTickStatus(c, ch)
+	reflectScheduleDue(c, ch)
 	reflectSensorStatus(c, ch)
 	reflectSensorTickStatus(c, ch)
 	reflectDaemonHealth(c, ch)
