@@ -70,3 +70,5 @@ CI runs it with `--check` and fails when `docs/dagster-dashboard.grafana-com.jso
 ## Local development stack
 
 `docker compose up --build` brings up a full stack — a `dagster dev` instance with sample jobs, this exporter, Prometheus, and Grafana — so you can test changes against a real Dagster instance. See [Quick Start](README.md#quick-start) in the README, and [docs/development.md](docs/development.md) for testing against a real Dagster.
+
+`dev/screenshot/run.sh` starts the same stack on empty storage and retakes the dashboard screenshots in `docs/images`. It takes a little over 15 minutes. Stop `docker compose up` first.
