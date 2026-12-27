@@ -41,6 +41,32 @@ Also check the scheduled runs, which no commit or PR shows:
 `gh run list --branch main --event schedule -L 30`. A failed Security Scan
 means the published image is affected now: say so, and fix it in this release.
 
+### Dashboards and alerts
+
+Do this before every release, not only when a change mentions Grafana. A new
+metric usually merges without a panel.
+
+- List the metrics that neither dashboard shows. Run it for both
+  `dev/grafana/dashboards/dagster-dashboard.json` and
+  `docs/dagster-dashboard.grafana-com.json`:
+
+  ```bash
+  for m in $(grep -E '^## `dagster_' docs/metrics.md | cut -d'`' -f2); do
+    grep -qE "$m(_bucket|_sum|_count)?\b" <dashboard.json> || echo "$m"
+  done
+  ```
+
+- For each metric that is new in this release, add a panel (and consider an
+  alert in the chart), or say why it needs none. Report the older gaps too.
+  Tell the user the result even when nothing changes.
+- Check new panels and queries on the real dev stack (`verify-metric` skill).
+- **Merging `docs/dagster-dashboard.grafana-com.json` to `main` publishes it to
+  grafana.com at once.** Merge it only after the exporter image that has the
+  new metrics is published (after step 4), or users see empty panels.
+- **If the panels changed, replace the screenshots** (the
+  `dashboard-screenshot` skill), and remind the maintainer that the images on
+  the grafana.com listing can only be changed by hand.
+
 ## 3. Draft the release notes
 
 Write English notes for both releases into the scratchpad first. Follow the

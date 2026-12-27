@@ -1,0 +1,16 @@
+# Layered over docker-compose.yaml by dev/screenshot/run.sh: Dagster starts on
+# empty storage inside the container, so runs left STARTED by old experiments
+# are not in the picture. dev/dagster_home is only read, for dagster.yaml.
+# run.sh uses its own project name, which gives Grafana and Prometheus empty
+# storage too.
+services:
+  dagster:
+    environment:
+      DAGSTER_HOME: /tmp/dagster_home
+    command:
+      - sh
+      - -c
+      - >-
+        mkdir -p /tmp/dagster_home &&
+        cp /app/dev/dagster_home/dagster.yaml /tmp/dagster_home/ &&
+        exec uv run --group dbt dagster dev -h 0.0.0.0 -p 3000
