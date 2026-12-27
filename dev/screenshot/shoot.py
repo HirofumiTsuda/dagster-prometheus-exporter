@@ -162,9 +162,10 @@ def shoot(path, out):
         )
         # The top picture ends after the second row of panels, not inside one.
         second_row = sorted({panel["top"] for panel in panels})[1]
+        second_row_bottom = max(panel["bottom"] for panel in panels if panel["top"] == second_row)
         heights = {
             "grafana-dashboard.png": max(panel["bottom"] for panel in panels) + 16,
-            "grafana-dashboard-top.png": max(p["bottom"] for p in panels if p["top"] == second_row) + 8,
+            "grafana-dashboard-top.png": second_row_bottom + 8,
         }
         for name, height in heights.items():
             target = out / name
