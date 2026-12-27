@@ -155,6 +155,11 @@ def shoot(path, out):
         page.goto(url)
         page.wait_for_load_state("networkidle")
         page.wait_for_timeout(8000)
+        # A panel that is still loading has a bar along its top edge.
+        page.wait_for_function(
+            """() => !document.querySelector('[aria-label="Panel loading bar"]')""", timeout=60000
+        )
+        page.wait_for_timeout(2000)
         panels = page.evaluate(
             """() => [...document.querySelectorAll('[data-testid^="data-testid Panel header"]')]
                   .map(e => e.getBoundingClientRect())

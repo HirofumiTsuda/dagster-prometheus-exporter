@@ -1563,6 +1563,52 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       }
+    },
+    {
+      "title": "Schedules Without a Tick",
+      "description": "Running schedules whose latest due time has no tick yet. A tick is one evaluation, not a run. It can show 1 for a moment right after a due time.",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "count((dagster_schedule_last_due_timestamp_seconds - dagster_schedule_last_tick_timestamp_seconds > 0) or (dagster_schedule_last_due_timestamp_seconds unless on (schedule_name, location) dagster_schedule_last_tick_timestamp_seconds)) or count(dagster_schedule_last_due_timestamp_seconds) * 0",
+          "legendFormat": "schedules",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 109
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      }
     }
   ],
   "templating": {
