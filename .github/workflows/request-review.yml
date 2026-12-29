@@ -1,0 +1,30 @@
+name: Request review
+
+# Asks the maintainer to review a pull request opened by someone else. CODEOWNERS
+# cannot skip a pull request by its author, and Dependabot ones need no request.
+#
+# pull_request_target gives a write token even for a pull request from a fork, so
+# this workflow must never check out or run anything from the pull request.
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  request-review:
+    if: >-
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.user.login != github.repository_owner &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Request a review from the repository owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWERS_URL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/requested_reviewers
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          echo "{\"reviewers\":[\"$OWNER\"]}" | gh api -X POST "$REVIEWERS_URL" --input - > /dev/null
